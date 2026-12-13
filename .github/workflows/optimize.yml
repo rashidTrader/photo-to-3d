@@ -1,0 +1,32 @@
+name: Pre-optimise encoder
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [".github/workflows/optimize.yml"]
+permissions:
+  contents: write
+jobs:
+  opt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - run: pip install onnxruntime==1.19.2 "numpy<2"
+      - name: Download, optimise once, check, upload
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download models-v2 -R ${{ github.repository }} -p encoder_q8.onnx
+          python - <<'PY'
+          import onnxruntime as ort, numpy as np, resource
+          o = ort.SessionOptions(); o.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
+          o.optimized_model_filepath = "encoder_q8_opt.onnx"
+          ort.InferenceSession("encoder_q8.onnx", o, providers=["CPUExecutionProvider"])
+          x = np.random.RandomState(0).rand(1, 3, 512, 512).astype(np.float32)
+          def run(f):
+              s = ort.SessionOptions(); s.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL; s.enable_cpu_mem_arena = False
+              return ort.InferenceSession(f, s, providers=["CPUExecutionProvider"]).run(None, {"image": x})[0].ravel()
+          a, b = run("encoder_q8.onnx"), run("encoder_q8_opt.onnx")
+          c = np.corrcoef(a, b)[0, 1]; print("corr", c); assert c > 0.99
+          PY
+          gh release upload models-v2 encoder_q8_opt.onnx --clobber -R ${{ github.repository }}
