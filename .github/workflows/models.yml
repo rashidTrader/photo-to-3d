@@ -26,9 +26,9 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cd tools/out
-          gh release view models-v1 >/dev/null 2>&1 || gh release create models-v1 --title "TripoSR models for the phone" --notes "Encoder (8-bit and full) and decoder for TripoSR, exported for ONNX Runtime."
-          gh release upload models-v1 encoder_q8.onnx decoder.onnx --clobber
-          gh release upload models-v1 encoder.onnx --clobber || echo "full encoder not uploaded"
+          gh release view models-v2 >/dev/null 2>&1 || gh release create models-v2 --title "TripoSR models for the phone (low memory)" --notes "Encoder (8-bit and full) and decoder for TripoSR, exported for ONNX Runtime."
+          gh release upload models-v2 encoder_q8.onnx decoder.onnx --clobber
+          gh release upload models-v2 encoder.onnx --clobber || echo "full encoder not uploaded"
       - name: Save the check results
         if: always()
         run: |

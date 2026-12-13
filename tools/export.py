@@ -23,6 +23,15 @@ _emb = model.image_tokenizer.model.embeddings
 with torch.no_grad():
     _fixed = _emb.interpolate_pos_encoding(torch.zeros(1, (512 // 16) ** 2 + 1, _emb.position_embeddings.shape[-1]), 512, 512).clone()
 _emb.interpolate_pos_encoding = lambda embeddings, height, width: _fixed
+# attention over 3072 triplane tokens makes a 16 x 3072 x 3072 score matrix (600 MB) at once; on a phone that is too much.
+# Compute it 384 query rows at a time instead: same result, a fraction of the memory.
+import types, torch.nn.functional as _F
+import tsr.models.transformer.attention as _A
+def _chunked_sdpa(q, k, v, attn_mask=None, dropout_p=0.0, is_causal=False, CH=384):
+    kt = k.transpose(-1, -2) * (q.shape[-1] ** -0.5)
+    return torch.cat([torch.matmul(torch.matmul(q[:, :, i:i + CH], kt).softmax(-1), v) for i in range(0, q.shape[2], CH)], 2)
+_A.F = types.SimpleNamespace(**{n: getattr(_F, n) for n in dir(_F) if not n.startswith("__")})
+_A.F.scaled_dot_product_attention = _chunked_sdpa
 
 class Encoder(nn.Module):
     def __init__(s, m): super().__init__(); s.m = m
@@ -52,7 +61,13 @@ from onnxruntime.quantization import quantize_dynamic, QuantType
 quantize_dynamic(f"{OUT}/encoder.onnx", f"{OUT}/encoder_q8.onnx", weight_type=QuantType.QInt8, per_channel=True, op_types_to_quantize=["MatMul"])
 say("encoder_q8.onnx MB", os.path.getsize(f"{OUT}/encoder_q8.onnx") / 1e6)
 
-import onnxruntime as ort
+import onnxruntime as ort, subprocess
+def peak_mb(path):
+    code = ("import onnxruntime as ort,numpy as np,resource;o=ort.SessionOptions();o.enable_cpu_mem_arena=False;o.enable_mem_pattern=False;o.intra_op_num_threads=4;"
+            f"s=ort.InferenceSession('{path}',o,providers=['CPUExecutionProvider']);s.run(None,{{'image':np.random.rand(1,3,512,512).astype(np.float32)}});"
+            "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024)")
+    return int(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() or -1)
+say("peak memory MB, 8-bit encoder:", peak_mb(f"{OUT}/encoder_q8.onnx"), " full encoder:", peak_mb(f"{OUT}/encoder.onnx"))
 so = ort.SessionOptions(); so.intra_op_num_threads = os.cpu_count()
 S = {k: ort.InferenceSession(f"{OUT}/{k}.onnx", so, providers=["CPUExecutionProvider"]) for k in ["encoder", "encoder_q8", "decoder"]}
 
