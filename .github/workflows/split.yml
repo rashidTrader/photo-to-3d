@@ -1,0 +1,29 @@
+name: Split the encoder into small pieces
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["tools/split.py", "tools/check_parts.py", ".github/workflows/split.yml"]
+permissions:
+  contents: write
+jobs:
+  split:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - run: pip install onnx==1.16.1 onnxruntime==1.19.2 "numpy<2"
+      - name: Download the encoder and decoder
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download models-v2 -p encoder_q8.onnx -p decoder.onnx
+      - name: Split and check against the whole encoder
+        run: |
+          python tools/split.py encoder_q8.onnx parts
+          python tools/check_parts.py encoder_q8.onnx parts | tee check.json
+          cp decoder.onnx parts/
+      - name: Publish the pieces
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view models-v3 >/dev/null 2>&1 || gh release create models-v3 --title "TripoSR in small pieces (low memory)" --notes "The encoder cut into pieces the phone loads one at a time (about 450 MB peak instead of 1.2 GB)."
+          gh release upload models-v3 parts/* check.json --clobber

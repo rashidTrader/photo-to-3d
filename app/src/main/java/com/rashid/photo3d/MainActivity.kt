@@ -241,12 +241,12 @@ class MainActivity : Activity() {
         fun tripoRun(pngB64: String, resWanted: Int) {
             if (busy) return
             val free = freeMemMb()
-            if (free < 900) {
+            if (free < 500) {
                 toJs(JSONObject().put("type", "error").put("msg", "Only $free MB of memory is free. Close other apps (or restart the phone) and try again."))
                 return
             }
             // a lower grid when memory is short
-            val res = if (free < 1800) minOf(resWanted, 96) else resWanted
+            val res = if (free < 1000) minOf(resWanted, 96) else resWanted
             busy = true; running = true
             Diag.log(this@MainActivity, "TripoSR start, detail $res")
             try {

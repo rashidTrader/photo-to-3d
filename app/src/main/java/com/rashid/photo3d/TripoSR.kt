@@ -8,7 +8,10 @@ import android.graphics.Bitmap
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
 import java.nio.FloatBuffer
+import ai.onnxruntime.OnnxJavaType
+import org.json.JSONObject
 
 /**
  * TripoSR (MIT licence, Tripo AI and Stability AI) on the phone.
@@ -18,31 +21,39 @@ import java.nio.FloatBuffer
  */
 class TripoSR(private val ctx: Context) {
     companion object {
-        private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v2/"
-        val FILES = listOf("encoder_q8_opt.onnx", "decoder.onnx")
-        var TOTAL_BYTES = 456_255_063L
+        private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v3/"
+        var TOTAL_BYTES = 438_100_000L
         const val RADIUS = 0.87f
         const val THRESHOLD = 25f
         private const val C = 40
         private const val P = 64
+        private const val MARK = "v4"
     }
 
     private val dir = File(ctx.filesDir, "models").apply { mkdirs() }
     private val env = OrtEnvironment.getEnvironment()
     private var dec: OrtSession? = null
 
-    fun ready() = File(dir, "v3").exists() && FILES.all { File(dir, "$it.ok").exists() && File(dir, it).length() > 0 }
+    private fun manifest(): JSONObject? = File(dir, "parts.json").takeIf { it.exists() }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+    private fun files(m: JSONObject): List<Pair<String, Long>> {
+        val ps = m.getJSONArray("parts")
+        return (0 until ps.length()).map { ps.getJSONObject(it).let { p -> p.getString("file") to p.getLong("bytes") } } + ("decoder.onnx" to 0L)
+    }
 
+    fun ready() = File(dir, MARK).exists() && manifest()?.let { m -> files(m).all { (f, _) -> File(dir, "$f.ok").exists() } } == true
+
+    /** The encoder comes in small pieces (parts.json lists them); the phone keeps only one in memory at a time. */
     fun download(progress: (Long, Long) -> Unit) {
         // models from an older version of the app are not reused
-        if (!File(dir, "v3").exists()) dir.listFiles()?.forEach { it.delete() }
-        // sizes first, so the progress bar is honest
-        val sizes = FILES.map { name -> if (File(dir, "$name.ok").exists()) File(dir, name).length() else headSize(BASE + name) }
-        val total = sizes.sum().coerceAtLeast(1); TOTAL_BYTES = total
+        if (!File(dir, MARK).exists() && !File(dir, "parts.json").exists()) dir.listFiles()?.forEach { it.delete() }
+        val mf = File(dir, "parts.json")
+        if (manifest() == null) { open(BASE + "parts.json").inputStream.use { i -> mf.outputStream().use { i.copyTo(it) } } }
+        val list = files(manifest() ?: throw IllegalStateException("Could not read the model list"))
+        val total = list.sumOf { if (it.second > 0) it.second else 172_587L }.coerceAtLeast(1); TOTAL_BYTES = total
         var done = 0L
-        FILES.forEachIndexed { i, name ->
+        for ((name, size) in list) {
             val out = File(dir, name); val ok = File(dir, "$name.ok")
-            if (ok.exists() && out.length() > 0) { done += out.length(); progress(done, total); return@forEachIndexed }
+            if (ok.exists() && out.length() > 0) { done += out.length(); progress(done, total); continue }
             val part = File(dir, "$name.part"); part.delete()
             val c = open(BASE + name)
             c.inputStream.use { inp ->
@@ -55,11 +66,11 @@ class TripoSR(private val ctx: Context) {
                     }
                 }
             }
-            if (sizes[i] > 0 && part.length() != sizes[i]) throw IllegalStateException("$name incomplete, try again")
+            if (size > 0 && part.length() != size) throw IllegalStateException("$name incomplete, try again")
             out.delete(); part.renameTo(out); ok.writeText("ok")
             progress(done, total)
         }
-        File(dir, "v3").writeText("ok")
+        File(dir, MARK).writeText("ok")
     }
 
     private fun open(u: String): HttpURLConnection {
@@ -79,35 +90,64 @@ class TripoSR(private val ctx: Context) {
 
     fun release() { dec?.close(); dec = null; System.gc() }
 
-    private fun opts(preOptimised: Boolean) = OrtSession.SessionOptions().apply {
-        // fewer threads and no memory arena: slower by a little, but the phone keeps much more free memory and stays cooler
+    private fun opts() = OrtSession.SessionOptions().apply {
+        // no memory arena: a little slower, but memory goes back to the phone as soon as a piece is done
         setIntraOpNumThreads(4)
-        // the encoder was optimised once on GitHub; optimising again here would briefly need about 2.5 GB
-        setOptimizationLevel(if (preOptimised) OrtSession.SessionOptions.OptLevel.NO_OPT else OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
         setCPUArenaAllocator(false)
         setMemoryPatternOptimization(false)
         setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
     }
 
-    fun run(bmpIn: Bitmap, res: Int, progress: (Int, Int, String) -> Unit): Mesh {
-        val bmp = if (bmpIn.width == 512 && bmpIn.height == 512) bmpIn else Bitmap.createScaledBitmap(bmpIn, 512, 512, true)
-        // 1. image -> triplanes. The encoder is big, so it is loaded only for this step and freed after.
-        progress(1, 5, "Loading TripoSR")
-        val px = IntArray(512 * 512); bmp.getPixels(px, 0, 512, 0, 0, 512, 512)
-        val img = FloatArray(3 * 512 * 512)
-        for (i in px.indices) { val c = px[i]; img[i] = ((c shr 16) and 255) / 255f; img[512 * 512 + i] = ((c shr 8) and 255) / 255f; img[2 * 512 * 512 + i] = (c and 255) / 255f }
-        var planes = FloatArray(0)
-        env.createSession(File(dir, "encoder_q8_opt.onnx").path, opts(preOptimised = true)).use { enc ->
-            progress(1, 15, "Reading the photo (the slow part)")
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(img), longArrayOf(1, 3, 512, 512)).use { t ->
-                enc.run(mapOf(enc.inputNames.first() to t)).use { r ->
-                    val fb = (r[0] as OnnxTensor).floatBuffer
-                    planes = FloatArray(fb.remaining()); fb.get(planes)
+    /** A tensor kept in plain Java memory between pieces. */
+    private class Held(val shape: LongArray, val f: FloatArray?, val b: ByteArray?) {
+        fun tensor(env: OrtEnvironment): OnnxTensor =
+            if (f != null) OnnxTensor.createTensor(env, FloatBuffer.wrap(f), shape)
+            else OnnxTensor.createTensor(env, ByteBuffer.wrap(b!!), shape, OnnxJavaType.UINT8)
+        companion object {
+            fun of(t: OnnxTensor): Held {
+                val info = t.info
+                return when (info.type) {
+                    OnnxJavaType.FLOAT -> { val fb = t.floatBuffer; Held(info.shape, FloatArray(fb.remaining()).also { fb.get(it) }, null) }
+                    OnnxJavaType.UINT8 -> { val bb = t.byteBuffer; Held(info.shape, null, ByteArray(bb.remaining()).also { bb.get(it) }) }
+                    else -> throw IllegalStateException("unexpected tensor type ${info.type}")
                 }
             }
         }
+    }
+
+    /** Photo -> triplanes, one piece at a time: load, run, free. */
+    private fun encode(img: FloatArray, progress: (Int, Int, String) -> Unit): FloatArray {
+        val m = manifest() ?: throw IllegalStateException("Model list missing, download again")
+        val ps = m.getJSONArray("parts")
+        val live = HashMap<String, Held>()
+        live[m.getString("input")] = Held(longArrayOf(1, 3, 512, 512), img, null)
+        for (k in 0 until ps.length()) {
+            val p = ps.getJSONObject(k)
+            val ins = p.getJSONArray("in").let { a -> (0 until a.length()).map { a.getString(it) } }
+            val outs = p.getJSONArray("out").let { a -> (0 until a.length()).map { a.getString(it) } }
+            progress(1, 5 + 20 * k / ps.length(), "Reading the photo, step ${k + 1} of ${ps.length()}")
+            env.createSession(File(dir, p.getString("file")).path, opts()).use { s ->
+                val feed = ins.associateWith { (live[it] ?: throw IllegalStateException("missing $it")).tensor(env) }
+                try {
+                    s.run(feed, outs.toSet()).use { r -> for (o in outs) live[o] = Held.of(r.get(o).get() as OnnxTensor) }
+                } finally { feed.values.forEach { it.close() } }
+            }
+            p.getJSONArray("free").let { a -> for (i in 0 until a.length()) live.remove(a.getString(i)) }
+        }
+        return live[m.getString("output")]?.f ?: throw IllegalStateException("no triplanes")
+    }
+
+    fun run(bmpIn: Bitmap, res: Int, progress: (Int, Int, String) -> Unit): Mesh {
+        val bmp = if (bmpIn.width == 512 && bmpIn.height == 512) bmpIn else Bitmap.createScaledBitmap(bmpIn, 512, 512, true)
+        // 1. image -> triplanes, in small pieces so the phone never holds the whole encoder
+        progress(1, 3, "Loading TripoSR")
+        val px = IntArray(512 * 512); bmp.getPixels(px, 0, 512, 0, 0, 512, 512)
+        val img = FloatArray(3 * 512 * 512)
+        for (i in px.indices) { val c = px[i]; img[i] = ((c shr 16) and 255) / 255f; img[512 * 512 + i] = ((c shr 8) and 255) / 255f; img[2 * 512 * 512 + i] = (c and 255) / 255f }
+        val planes = encode(img, progress)
         System.gc()
-        if (dec == null) dec = env.createSession(File(dir, "decoder.onnx").path, opts(preOptimised = false))
+        if (dec == null) dec = env.createSession(File(dir, "decoder.onnx").path, opts())
 
         // 2. density on an R^3 grid spanning -1..1 (that is -RADIUS..RADIUS in model units)
         val R = res; val dens = FloatArray(R * R * R)
