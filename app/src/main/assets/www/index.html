@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo to 3D</title>
+<meta name="claude:search" content="A phone-friendly tool that turns a photo into a 3D model. Small AI models run on the phone to remove the background and read depth, so shapes follow the photo and holes stay open; Claude can also rebuild the object from solid pieces and check its work from every side. A small network trains on the phone from saved corrections. Makes one showcase image with all sides, shadows and materials. Sea blue and paper colours with a magenta accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#fbfbf2,#13242e);--card:light-dark(#ffffff,#1a2f3b);--ink:light-dark(#13242e,#eef3f0);--mute:light-dark(#4d6470,#9fb4bd);--line:light-dark(#a8551b,#c9884f);--rule:light-dark(#dfe3da,#2a4250);--acc:#d6127e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+button,input,select,label,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:14px 16px 10px;max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;justify-content:space-between}
+h1{margin:0;font-size:clamp(30px,6vw,46px);line-height:1.05;font-weight:800}
+header p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<header><h1>Photo to 3D</h1><p>Phone AI reads the shape, Claude understands it, you teach it</p></header>
+
+<style>
+#stage{position:relative;background:var(--sea);background-image:repeating-radial-gradient(circle at 30% 120%,transparent 0 38px,color-mix(in srgb,var(--line) 22%,transparent) 38px 39.5px)}
+#view{height:clamp(320px,56vh,580px);max-width:1240px;margin:auto;touch-action:none}
+#view canvas{display:block;width:100%;height:100%}
+#steps{position:absolute;left:12px;right:12px;top:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+#steps span{font-size:13px;padding:2px 10px;border-radius:20px;background:color-mix(in srgb,var(--land) 82%,transparent);color:var(--mute);border:1.5px solid transparent}
+#steps span.on{border-color:var(--acc);color:var(--ink);font-weight:600}
+#steps span.ok{background:var(--ink);color:var(--land)}
+#map{position:absolute;left:12px;bottom:12px;width:100px;border:2px solid var(--ink);border-radius:6px;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/12px 12px}
+#tools{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
+#tools button{min-height:40px;padding:6px 12px;border-radius:20px;border:none;background:var(--ink);color:var(--land);font-weight:600;font-size:14px;cursor:pointer}
+#tools button[aria-pressed=false]{background:color-mix(in srgb,var(--land) 85%,transparent);color:var(--ink)}
+#obj{position:absolute;left:124px;bottom:16px;font-weight:800;font-size:18px;text-shadow:0 1px 0 var(--land)}
+</style>
+<section id="stage">
+  <div id="view" aria-label="3D model. Drag to rotate, pinch to zoom, tap a part to select it"></div>
+  <div id="steps"></div>
+  <canvas id="map" title="Parts map"></canvas>
+  <div id="obj"></div>
+  <div id="tools">
+    <button type="button" id="tColor" aria-pressed="true">Colour</button>
+    <button type="button" id="tShadow" aria-pressed="true">Shadow</button>
+    <button type="button" id="tSpin" aria-pressed="true">Spin</button>
+  </div>
+</section>
+
+<style>
+main{max-width:1240px;margin:auto;padding:16px 16px 48px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.col{display:grid;gap:16px;align-content:start}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:14px 16px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:800;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.card h2 small{font-weight:400;color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid var(--ink);background:transparent;font-weight:600;cursor:pointer}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,#tools button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) 3em;gap:0 10px;align-items:center;margin:2px 0}
+.sl span{grid-column:1/-1;font-weight:600;font-size:15px}
+.sl output{text-align:end;color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px}
+.ck input{width:22px;height:22px;accent-color:var(--acc)}
+select{min-height:44px;padding:6px 10px;border-radius:8px;border:2px solid var(--rule);background:var(--card);font-size:16px}
+.seg{display:flex;border:2px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg button{flex:1;min-height:40px;border:none;background:transparent;font-weight:600;cursor:pointer;padding:4px 10px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--land)}
+.hint{color:var(--mute);font-size:14px;margin:6px 0 0}
+.out{font-size:15px;margin:8px 0 0;min-height:1.4em}
+.pics{display:flex;gap:10px;margin-top:10px}
+.pics figure{margin:0;flex:1;max-width:170px}
+.pics canvas{width:100%;border-radius:8px;border:1px solid var(--rule);background:#fff;display:block}
+.pics figcaption{font-size:13px;color:var(--mute)}
+#aiBar,.bar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden;margin-top:8px}
+#aiBar i,.bar i{display:block;height:100%;width:0;background:var(--acc)}
+#parts{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:6px}
+#parts button{display:flex;gap:8px;align-items:center;min-height:48px;padding:6px 10px;border-radius:8px;border:2px solid var(--rule);background:transparent;cursor:pointer;text-align:start}
+#parts button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+#parts button.off{opacity:.45}
+#parts i{width:20px;height:20px;border-radius:50%;border:1px solid #0004;flex:none}
+#parts b{display:block;font-size:14px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#parts small{display:block;color:var(--mute);font-size:13px;line-height:1.2}
+#sel{margin-top:10px;padding:10px 12px;border-left:4px solid var(--acc);background:color-mix(in srgb,var(--sea) 35%,transparent);border-radius:0 8px 8px 0}
+#sel input[type=color]{width:52px;height:44px;border:none;background:none;padding:0}
+#views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#views button{border:2px solid var(--rule);border-radius:8px;padding:0;background:#fff;cursor:pointer;overflow:hidden;color:#13242e}
+#views img{display:block;width:100%;aspect-ratio:1}
+#views span{display:block;font-size:13px;font-weight:600;padding:2px 0 4px}
+#sheet{width:100%;border-radius:8px;border:1px solid var(--rule);display:block;margin-top:10px}
+textarea{width:100%;font-size:16px;padding:8px 10px;border-radius:8px;border:2px solid var(--rule);background:var(--card)}
+#lessons{margin:10px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}
+#msg{font-weight:600;min-height:1.5em;margin:8px 0 0}
+#stat{color:var(--mute);font-size:14px;margin:4px 0 0}
+details summary{min-height:44px;display:flex;align-items:center;font-weight:800;cursor:pointer}
+.stat3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.stat3 div{background:color-mix(in srgb,var(--sea) 40%,transparent);border-radius:8px;padding:6px 10px}
+.stat3 b{display:block;font-size:22px;line-height:1.1}
+.stat3 span{font-size:13px;color:var(--mute)}
+</style>
+<main>
+  <div class="col">
+    <section class="card">
+      <h2>1. Photo</h2>
+      <div class="row">
+        <label class="btn p" for="file">Choose photo</label>
+        <input id="file" type="file" accept="image/*" hidden>
+        <button class="btn" id="dFish" type="button">Demo: fish</button>
+        <button class="btn" id="dLap" type="button">Demo: laptop</button>
+      </div>
+      <label class="ck"><input type="checkbox" id="usePhoneAI" checked> Use phone AI (background, depth, object and pose)</label>
+      <div style="margin:2px 0 4px"><span style="font-weight:600;font-size:15px">Build as</span>
+        <div class="seg" id="mode" role="group" aria-label="Build as">
+          <button type="button" data-v="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-v="parts" aria-pressed="false">Parts</button>
+          <button type="button" data-v="round" aria-pressed="false">Round</button>
+          <button type="button" data-v="person" aria-pressed="false">Person</button>
+        </div>
+      </div>
+      <p class="out" id="seeOut" role="status"></p>
+      <div id="aiBar" hidden><i></i></div>
+      <p class="out" id="phoneOut" role="status"></p>
+      <div class="pics">
+        <figure><canvas id="clean" width="160" height="120"></canvas><figcaption>Clean photo on white</figcaption></figure>
+        <figure><canvas id="depthPic" width="160" height="120"></canvas><figcaption>Depth seen by phone AI (light = near)</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Let Claude build it <small>best for complex objects</small></h2>
+      <div class="row">
+        <button class="btn p" id="ai" type="button" disabled>Build with Claude</button>
+        <button class="btn" id="refine" type="button" hidden>Refine: compare views</button>
+        <button class="btn" id="aiStop" type="button" hidden>Stop</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span style="font-weight:600;font-size:15px">Detail</span>
+        <div class="seg" id="detail" role="group" aria-label="Detail" style="flex:1">
+          <button type="button" data-v="simple" aria-pressed="false">Simple</button>
+          <button type="button" data-v="normal" aria-pressed="true">Normal</button>
+          <button type="button" data-v="high" aria-pressed="false">High</button>
+        </div>
+      </div>
+      <p class="out" id="aiOut" role="status"></p>
+      <p class="hint">Claude rebuilds the object from solid pieces in real proportions, including sides it cannot see, and picks a material for each piece. "Refine" shows it renders from every side so it fixes its own mistakes. Uses your Claude account. Without this, the phone builds the shape on its own from the depth map.</p>
+    </section>
+
+    <section class="card" id="trCard" hidden>
+      <h2>Full 3D with TripoSR <small>runs on this phone</small></h2>
+      <div class="row">
+        <button class="btn p" id="trRun" type="button" disabled>Make full 3D</button>
+        <select id="trRes" aria-label="Detail"><option value="96">Fast</option><option value="128" selected>Normal</option><option value="160">High</option></select>
+        <button class="btn" id="trDl" type="button" hidden>Download TripoSR</button>
+      </div>
+      <div id="trBar" class="bar" hidden><i></i></div>
+      <p class="out" id="trOut" role="status"></p>
+      <p class="hint">Makes every side of the object, the back too, from one photo, using TripoSR (MIT licence) on this phone. Best for objects: toys, shoes, furniture, gadgets, food. For people and creatures, Build as: Person usually looks better.</p>
+    </section>
+
+    <section class="card">
+      <h2>3. Showcase image</h2>
+      <div class="row">
+        <select id="light" aria-label="Lighting">
+          <option value="studio">Studio light</option><option value="soft">Soft daylight</option><option value="sunset">Warm sunset</option><option value="dramatic">Dramatic</option>
+        </select>
+        <input type="color" id="bgc" value="#eef1f4" aria-label="Background colour">
+        <button class="btn p" id="mkSheet" type="button">Make showcase image</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="restyle" type="button" hidden>Ask Claude to restyle</button>
+        <button class="btn" id="savePng" type="button" hidden>Save image (PNG)</button>
+      </div>
+      <p class="out" id="sheetOut" role="status"></p>
+      <img id="sheet" alt="Showcase of the 3D model from every side" hidden>
+      <h2 style="margin-top:14px">Views from every side</h2>
+      <div id="views"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>4. Parts <small id="pcount"></small></h2>
+      <label class="sl"><span>Spread parts apart</span><input type="range" id="exp" min="0" max="1" step="0.02" value="0"><output></output></label>
+      <div id="parts"></div>
+      <div id="sel" hidden>
+        <div class="row" style="justify-content:space-between"><strong id="selName"></strong><label class="ck"><input type="checkbox" id="selHide"> Hide</label></div>
+        <div class="row">
+          <select id="selShape" aria-label="Part shape"></select>
+          <select id="selMat" aria-label="Part material"></select>
+          <input type="color" id="selColor" aria-label="Part colour">
+          <button class="btn" id="selPhoto" type="button">Original colour</button>
+        </div>
+        <label class="sl"><span id="selThickL">Part thickness</span><input type="range" id="selThick" min="0.2" max="2.5" step="0.05" value="1"><output></output></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn p" id="learn" type="button" disabled>Save and learn</button>
+      </div>
+      <p class="out" id="learnOut" role="status"></p>
+      <p class="hint">Fix anything that looks wrong (shape, thickness, material, colour), then press Save and learn. The phone network trains on your fixes, and Claude gets them as rules for next time.</p>
+    </section>
+
+    <section class="card">
+      <h2>Phone brain <small>learns on this phone</small></h2>
+      <div class="stat3">
+        <div><b id="nEx">0</b><span>examples saved</span></div>
+        <div><b id="nAcc">–</b><span>shape accuracy</span></div>
+        <div><b id="nRules">0</b><span>rules for Claude</span></div>
+      </div>
+      <p class="hint" style="margin:0 0 8px">A small neural network (TensorFlow.js) trains on your phone's GPU each time you save. It learns which shape, thickness and material each kind of part should get, from features like outline, holes, depth and colour.</p>
+      <label for="rule" style="font-weight:600;font-size:15px">Add a rule for Claude</label>
+      <textarea id="rule" rows="2" placeholder="e.g. Laptop lids are about 0.6 cm thick. Chairs always have 4 legs."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="addRule" type="button">Save rule</button>
+        <button class="btn" id="forget" type="button" hidden>Forget everything</button>
+      </div>
+      <ul id="lessons"></ul>
+    </section>
+
+    <section class="card">
+      <h2>5. Save</h2>
+      <div class="row" id="dlrow" hidden>
+        <button class="btn p" id="stl" type="button">STL for 3D printing</button>
+        <button class="btn" id="glb" type="button">Coloured GLB with parts (zip)</button>
+      </div>
+      <p id="msg" role="status"></p>
+      <p id="stat"></p>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Phone build settings</summary>
+        <label class="sl"><span>Depth from phone AI</span><input type="range" id="depthK" min="0" max="2" step="0.05" value="1"><output></output></label>
+        <label class="sl"><span>Number of parts (colour groups)</span><input type="range" id="k" min="1" max="8" step="1" value="4"><output></output></label>
+        <div style="margin:6px 0"><span style="font-weight:600;font-size:15px">Shape style</span>
+          <div class="seg" id="style" role="group" aria-label="Shape style">
+            <button type="button" data-v="auto" aria-pressed="true">Auto</button>
+            <button type="button" data-v="soft" aria-pressed="false">Soft</button>
+            <button type="button" data-v="hard" aria-pressed="false">Hard</button>
+          </div>
+        </div>
+        <label class="ck"><input type="checkbox" id="bg" checked> Remove background</label>
+        <label class="sl"><span>Background removal strength (without phone AI)</span><input type="range" id="thr" min="10" max="170" value="60"><output></output></label>
+        <label class="sl"><span>Rounded edges</span><input type="range" id="thick" min="0.1" max="2" step="0.05" value="0.6"><output></output></label>
+        <label class="sl"><span>Shading detail (only used without phone AI)</span><input type="range" id="det" min="0" max="1" step="0.05" value="0.1"><output></output></label>
+        <label class="sl"><span>Smoothing</span><input type="range" id="smooth" min="0" max="8" step="1" value="2"><output></output></label>
+        <label class="sl"><span>Resolution (higher is slower)</span><input type="range" id="res" min="80" max="240" step="10" value="160"><output></output></label>
+        <label class="ck"><input type="checkbox" id="flat"> Flat back (for stickers and printing)</label>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>What runs where</h2>
+      <p class="hint" style="margin-top:0">On your phone: U²-Net (background, 4.5 MB) and Depth Anything V2 Small (depth, 35 MB, compressed to 8-bit) through ONNX Runtime, plus the learning network. They download when the page opens (about 51 MB) and run on the phone. With Claude: understanding the object, building it from pieces, checking views, choosing materials. Big generators such as TRELLIS or Hunyuan3D need several GB and a data-centre GPU, so they cannot run inside a phone browser.</p>
+    </section>
+  </div>
+</main>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/GLTFExporter.js"></script>
+<script src="lib/RoundedBoxGeometry.js"></script>
+<script src="lib/RoomEnvironment.js"></script>
+<script>
+if(window.Android&&!window.claude){window.claude={use:async n=>{
+  if(n==='downloads')return{save:async({filename,data})=>{
+    const b=data instanceof Blob?data:new Blob([data]),u=new Uint8Array(await b.arrayBuffer());let t='';
+    for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+    if(!Android.saveFile(filename,btoa(t)))throw{code:'unavailable'};return{status:'saved'}}};
+  return null}}}
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const msg=t=>{$('msg').textContent=t};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const st={src:null,tex:null,group:null,parts:[],sel:-1,run:0,seg:null,style:'auto',colour:true,object:'',kind:'extrude',clean:null,recipe:null,orig:null,alpha:null,depth:null,light:'studio'};
+const CLAY=0xe8e4dc;
+const SHAPES={round:'Rounded',sphere:'Sphere',cylinder:'Cylinder',box:'Box',flat:'Flat panel'};
+const SKEYS=Object.keys(SHAPES);
+const PROF={round:{r0:.12,rnd:1,k:.85},sphere:{r0:0,rnd:1,k:1},cylinder:{r0:.3,rnd:1,k:.95},box:{r0:.82,rnd:.14,k:.6},flat:{r0:.88,rnd:.1,k:.16}};
+const MATS={plastic:'Plastic',metal:'Metal',wood:'Wood',glass:'Glass',rubber:'Rubber',fabric:'Fabric',ceramic:'Ceramic',paint:'Glossy paint'};
+const MKEYS=Object.keys(MATS);
+const MATP={plastic:{r:.45,m:0,cc:.3},metal:{r:.28,m:1},wood:{r:.75,m:0},glass:{r:.05,m:0,tr:.85},rubber:{r:.95,m:0},fabric:{r:1,m:0,sh:1},ceramic:{r:.15,m:0,cc:1},paint:{r:.3,m:.1,cc:.7}};
+const LIGHTS={studio:{key:[1.2,2,1.6],ki:.85,kc:0xffffff,fill:.3,hemi:.25,env:.55,bg:'#eef1f4'},soft:{key:[.5,3,.8],ki:.6,kc:0xffffff,fill:.4,hemi:.45,env:.65,bg:'#f7f4ee'},sunset:{key:[2.5,.8,1],ki:1.3,kc:0xffb070,fill:.2,hemi:.25,env:.6,bg:'#f3d9c4'},dramatic:{key:[-1.5,2.2,.6],ki:1.7,kc:0xffffff,fill:.04,hemi:.06,env:.3,bg:'#1d2228'}};
+const PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#9a6324','#469990','#808000','#000075','#bfef45'];
+const tick=ms=>new Promise(r=>setTimeout(r,ms||16));
+
+/* ---------- pipeline pills ---------- */
+const STEPS={tripo:['Clean','Read photo','3D grid','Surface','Colour'],body:['Clean','Find body points','Build limbs','Views','Colour'],extrude:['Clean','Depth + parts','Shape + smooth','Join','Colour'],ai:['Clean photo','Claude understands','Build clay','Views','Materials']};
+let pills=[];
+const setSteps=k=>{$('steps').innerHTML=STEPS[k].map((s,i)=>`<span>${i+1} ${s}</span>`).join('');pills=[...$('steps').children]};
+setSteps('extrude');
+const step=k=>pills.forEach((p,i)=>{p.className=i<k?'ok':i===k?'on':''});
+
+/* ---------- viewer with shadows and studio reflections ---------- */
+const box=$('view');
+let R,S,C,O,key,fill,hemi,ground;
+if(window.THREE){
+  R=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.outputEncoding=THREE.sRGBEncoding;
+  R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+  box.appendChild(R.domElement);
+  S=new THREE.Scene();
+  if(THREE.RoomEnvironment){const pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(new THREE.RoomEnvironment(),0.04).texture}
+  C=new THREE.PerspectiveCamera(35,1,0.01,50);C.position.set(0.35,0.2,1.85);
+  O=new THREE.OrbitControls(C,R.domElement);O.enableDamping=true;O.enablePan=false;O.minDistance=0.5;O.maxDistance=5;
+  const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  O.autoRotate=!rm;O.autoRotateSpeed=1.6;$('tSpin').setAttribute('aria-pressed',String(!rm));
+  hemi=new THREE.HemisphereLight(0xffffff,0x7a8c99,0.35);S.add(hemi);
+  key=new THREE.DirectionalLight(0xffffff,1.1);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+  Object.assign(key.shadow.camera,{left:-1,right:1,top:1,bottom:-1,near:.1,far:8});key.shadow.bias=-0.0008;key.shadow.radius=4;S.add(key);
+  fill=new THREE.DirectionalLight(0xffffff,0.35);fill.position.set(-1.6,0.3,-1.5);S.add(fill);
+  ground=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.ShadowMaterial({opacity:0.22}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;S.add(ground);
+  const size=()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()};
+  const viewRO=new ResizeObserver(size);viewRO.observe(box);
+  const loop=()=>{requestAnimationFrame(loop);O.update();R.render(S,C)};loop();
+  let down=null;const ray=new THREE.Raycaster();
+  R.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+  R.domElement.addEventListener('pointerup',e=>{
+    if(!down||!st.group)return;const moved=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(moved>6)return;
+    const r=R.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),C);
+    const hit=ray.intersectObjects(st.group.children.filter(m=>m.visible))[0];
+    select(hit?hit.object.userData.i:-1);
+  });
+  setLight('studio');
+}else msg('The 3D library did not load. Check your connection and reopen the page.');
+
+function setLight(k){
+  const L=LIGHTS[k]||LIGHTS.studio;st.light=k;
+  key.position.set(...L.key);key.intensity=L.ki;key.color.set(L.kc);fill.intensity=L.fill;hemi.intensity=L.hemi;
+  st.parts.forEach(p=>{if(p.mesh)p.mesh.material.envMapIntensity=L.env});
+}
+function placeGround(){
+  if(!st.group)return;st.group.updateMatrixWorld(true);
+  const b=new THREE.Box3().setFromObject(st.group);ground.position.y=b.min.y-0.002;
+}
+$('tSpin').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(on));if(O)O.autoRotate=on});
+$('tColor').addEventListener('click',e=>{st.colour=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(st.colour));paint()});
+$('tShadow').addEventListener('click',e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',String(on));ground.visible=on;key.castShadow=on});
+for(const el of document.querySelectorAll('.sl')){const i=el.querySelector('input'),o=el.querySelector('output');const f=()=>{o.textContent=i.value};i.addEventListener('input',f);f()}
+$('light').addEventListener('change',e=>{setLight(e.target.value);$('bgc').value=LIGHTS[e.target.value].bg;if(!$('sheet').hidden)makeSheet()});
+
+/* ---------- phone AI: background removal + depth (ONNX Runtime, on device) ---------- */
+const PA={ort:null,bg:null,depth:null,loading:null,failed:false};
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('could not load '+src));document.head.appendChild(s)})}
+async function fetchBytes(urls,onProgress){
+  const chunks=[];let got=0;
+  for(const u of urls){
+    const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);
+    const rd=r.body.getReader();for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;onProgress(got)}
+  }
+  const out=new Uint8Array(got);let o=0;for(const c of chunks){out.set(c,o);o+=c.length}return out;
+}
+// the two models are stored as zip assets of this page
+const MODEL_BG='/_blob/15db18ac9f7858aae65653ba968e6253',MODEL_DEPTH='/_blob/f6ccd6cd40a6ea8740838b52452fbe91';
+async function unzipFirst(z){
+  const v=new DataView(z.buffer,z.byteOffset);
+  if(v.getUint32(0,true)!==0x04034b50)throw new Error('model archive is damaged');
+  const method=v.getUint16(8,true),csize=v.getUint32(18,true),start=30+v.getUint16(26,true)+v.getUint16(28,true);
+  const data=z.subarray(start,start+csize);
+  if(method===0)return data;
+  const out=new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
+  return new Uint8Array(await out.arrayBuffer());
+}
+function phoneAI(){
+  if(PA.loading)return PA.loading;
+  PA.loading=(async()=>{
+    const bar=$('aiBar'),fillB=bar.firstElementChild,TOTAL=4237776+32099604+14848852+12797699;
+    bar.hidden=false;const show=(n,t)=>{fillB.style.width=Math.min(100,n/TOTAL*100)+'%';$('phoneOut').textContent=t};
+    show(0,'Loading phone AI (about 64 MB)…');
+    await loadScript('ai/ort.wasm.min.js');
+    const ort=window.ort;ort.env.wasm.wasmPaths=new URL('ai/',location.href).href;ort.env.wasm.numThreads=1;
+    let base=0;
+    const wasm=await fetchBytes(['ai/ort-wasm-simd-threaded.wasm'],n=>show(base+n,`Loading phone AI… ${((base+n)/1e6).toFixed(0)} of 64 MB`));
+    ort.env.wasm.wasmBinary=wasm.buffer;base+=wasm.length;
+    const bgZ=await fetchBytes([MODEL_BG],n=>show(base+n,`Loading phone AI… ${((base+n)/1e6).toFixed(0)} of 64 MB`));base+=bgZ.length;
+    const dZ=await fetchBytes([MODEL_DEPTH],n=>show(base+n,`Loading phone AI… ${((base+n)/1e6).toFixed(0)} of 64 MB`));
+    show(TOTAL,'Unpacking phone AI…');
+    const bgB=await unzipFirst(bgZ),dB=await unzipFirst(dZ);
+    show(TOTAL,'Starting phone AI…');
+    PA.bg=await ort.InferenceSession.create(bgB,{executionProviders:['wasm']});
+    PA.depth=await ort.InferenceSession.create(dB,{executionProviders:['wasm']});
+    PA.ort=ort;
+    try{await mpLoad(n=>show(TOTAL-12797699+n,`Loading object and pose AI… ${((TOTAL-12797699+n)/1e6).toFixed(0)} of 64 MB`))}catch(e){MP.failed=true;console.warn('MediaPipe',e)}
+    bar.hidden=true;$('phoneOut').textContent='Phone AI ready.';
+  })().catch(e=>{PA.failed=true;$('aiBar').hidden=true;$('phoneOut').textContent='Phone AI could not start here ('+(e.message||e)+'). Using the simple method instead.';throw e});
+  return PA.loading;
+}
+function toTensor(src,w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(src,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,n=w*h,t=new Float32Array(3*n),M=[.485,.456,.406],SD=[.229,.224,.225];
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++)t[k*n+i]=(d[i*4+k]/255-M[k])/SD[k];
+  return new PA.ort.Tensor('float32',t,[1,3,h,w]);
+}
+async function runPhoneAI(src){
+  const t0=performance.now();
+  $('phoneOut').textContent='Phone AI is cutting out the object…';await tick(30);
+  const bo=await PA.bg.run({[PA.bg.inputNames[0]]:toTensor(src,320,320)});
+  const a=bo[PA.bg.outputNames[0]].data;let mn=1e9,mx=-1e9;for(const v of a){if(v<mn)mn=v;if(v>mx)mx=v}
+  const alpha=new Float32Array(320*320);for(let i=0;i<alpha.length;i++)alpha[i]=(a[i]-mn)/((mx-mn)||1);
+  $('phoneOut').textContent='Phone AI is reading depth…';await tick(30);
+  const sc=266/Math.max(src.width,src.height);
+  const dw=Math.max(112,Math.round(src.width*sc/14)*14),dh=Math.max(112,Math.round(src.height*sc/14)*14);
+  const dout=await PA.depth.run({[PA.depth.inputNames[0]]:toTensor(src,dw,dh)});
+  const dd=dout[PA.depth.outputNames[0]];
+  const dims=dd.dims,ow=dims[dims.length-1],oh=dims[dims.length-2];
+  const depth={data:Float32Array.from(dd.data),w:ow,h:oh};
+  // sanity check, not brightness: the object must be nearer than the background around it.
+  // If the depth model got it backwards (a dark ball on a white wall), turn the map round.
+  let so=0,no=0,sb=0,nb=0;
+  for(let y=0;y<oh;y++)for(let x=0;x<ow;x++){const a2=sampleMap({data:alpha,w:320,h:320},x,y,ow,oh),v=depth.data[y*ow+x];
+    if(a2>0.6){so+=v;no++}else if(a2<0.15){sb+=v;nb++}}
+  st.depthFlipped=false;
+  if(no>20&&nb>20&&so/no<sb/nb){for(let i=0;i<depth.data.length;i++)depth.data[i]=-depth.data[i];st.depthFlipped=true}
+  $('phoneOut').textContent=`Phone AI done in ${((performance.now()-t0)/1000).toFixed(1)} s.`+(st.depthFlipped?' Depth was the wrong way round for this photo and has been corrected.':'');
+  const mp=MP.cls?runMP(src):{cats:null,pose:null};
+  return {alpha:{data:alpha,w:320,h:320},depth,cats:mp.cats,pose:mp.pose};
+}
+// sample a map (stretched over the whole photo) at grid pixel x,y of a W×H grid
+const sampleMap=(m,x,y,W,H)=>{const X=Math.min(m.w-1,Math.floor((x+0.5)/W*m.w)),Y=Math.min(m.h-1,Math.floor((y+0.5)/H*m.h));return m.data[Y*m.w+X]};
+
+/* ---------- MediaPipe on the phone: what is it, and is it a person ---------- */
+const MP={vision:null,cls:null,pose:null,failed:false};
+const MODEL_MP='/_blob/b87e4ae64e784b420d9b5e1457dc0320';
+async function unzipAll(z){
+  const v=new DataView(z.buffer,z.byteOffset),out={};let o=0;
+  while(o+30<=z.length&&v.getUint32(o,true)===0x04034b50){
+    const method=v.getUint16(o+8,true),csize=v.getUint32(o+18,true),nl=v.getUint16(o+26,true),el=v.getUint16(o+28,true);
+    const name=new TextDecoder().decode(z.subarray(o+30,o+30+nl)),start=o+30+nl+el,data=z.subarray(start,start+csize);
+    out[name]=method===0?data:new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    o=start+csize;
+  }
+  return out;
+}
+async function mpLoad(onProgress){
+  const vision=await import(new URL('ai/mp/vision_bundle.mjs',location.href).href);
+  const files=await vision.FilesetResolver.forVisionTasks(new URL('ai/mp',location.href).href);
+  const f=await unzipAll(await fetchBytes([MODEL_MP],onProgress));
+  MP.cls=await vision.ImageClassifier.createFromOptions(files,{baseOptions:{modelAssetBuffer:f['efficientnet_lite0_int8.tflite']},maxResults:5,runningMode:'IMAGE'});
+  const po=d=>vision.PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetBuffer:f['pose_landmarker_full.task'],delegate:d},runningMode:'IMAGE',numPoses:1});
+  try{MP.pose=await po('GPU')}catch{MP.pose=await po('CPU')}
+  MP.vision=vision;
+}
+function runMP(src){
+  let cats=null,pose=null;
+  try{cats=MP.cls.classify(src).classifications[0].categories.map(k=>({name:(k.categoryName||k.displayName||'').toLowerCase(),score:k.score}))}catch{}
+  try{const p=MP.pose.detect(src);if(p.landmarks&&p.landmarks[0])pose={lm:p.landmarks[0],w:p.worldLandmarks[0]}}catch{}
+  return {cats,pose};
+}
+const ROUND_RE=/bottle|vase|\bcan\b|jar\b|cup\b|mug|beer glass|goblet|pitcher|jug|ball\b|orange|lemon|granny smith|pomegranate|\bpot\b|bucket|pail|lampshade|candle|shaker|thimble|perfume|lotion|soap dispenser|drum|barrel|egg|balloon|bowl|hourglass|lipstick|pill|teapot|coffeepot|wok|frying pan|thermos|piggy bank/;
+const BOXY_RE=/laptop|notebook|computer|monitor|screen|television|telephone|cellular|ipod|remote|book|carton|crate|packet|envelope|desk|cabinet|refrigerator|microwave|washer|dishwasher|safe\b|wardrobe|loudspeaker|hard disc|modem|printer|keyboard|calculator|radio|cassette|projector|oven|stove|toaster|chest|bookcase|table|bench|\bbox\b|mailbox|tray|binder|wallet|purse|backpack|suitcase|building|cinema|library|car\b|minivan|cab\b|truck|bus\b|ambulance|tank|locomotive|chair|throne|crib|dresser|switch|joystick|mouse/;
+function objectGroup(){
+  if(isPerson())return 'person';
+  const c=st.cats&&st.cats[0];if(!c||c.score<0.15)return 'organic';
+  return ROUND_RE.test(c.name)?'round':BOXY_RE.test(c.name)?'boxy':'organic';
+}
+function isPerson(){
+  const p=st.pose;if(!p)return false;
+  const vis=[11,12,23,24].map(i=>p.lm[i].visibility??1);
+  return vis.reduce((a,b)=>a+b,0)/4>0.6;
+}
+function showSeen(mode){
+  const c=st.cats&&st.cats[0];
+  const parts=[];
+  if(c)parts.push(`Phone AI sees: ${c.name} (${Math.round(c.score*100)}%)`);
+  if(isPerson())parts.push('a person was found');
+  parts.push('building as: '+({parts:'parts',round:'round object (turned like on a lathe)',person:'3D body from pose points'}[mode]||mode));
+  $('seeOut').textContent=parts.join(' · ');
+}
+
+/* ---------- choosing how to build ---------- */
+let mode='auto';
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.v;for(const x of $('mode').children)x.setAttribute('aria-pressed',String(x===b));if(st.seg)rebuild(false)});
+function roundness(){
+  const {W,H,fg}=st.seg;const cs=[],rs=[];
+  for(let y=0;y<H;y++){let l=-1,r=-1;for(let x=0;x<W;x++)if(fg[y*W+x]){if(l<0)l=x;r=x}if(l>=0){cs.push((l+r)/2);rs.push((r-l+1)/2)}}
+  if(cs.length<5)return {ok:false};
+  const axis=cs.slice().sort((a,b)=>a-b)[cs.length>>1],mr=rs.reduce((a,b)=>a+b,0)/rs.length;
+  const asym=cs.reduce((a,c)=>a+Math.abs(c-axis),0)/cs.length/mr;
+  return {ok:asym<0.15,axis,asym};
+}
+function pickMode(){
+  if(mode!=='auto')return mode==='person'&&!st.pose?'parts':mode;
+  const g=objectGroup();
+  if(g==='person')return 'person';
+  if(g==='round'&&roundness().ok)return 'round';
+  return 'parts';
+}
+async function buildDispatch(token){
+  const m=pickMode();showSeen(m);
+  if(m==='person')return buildPerson(token);
+  if(m==='round')return shapeRevolve(token);
+  return shape(token);
+}
+
+/* ---------- round objects: turn the outline around its axis ---------- */
+async function shapeRevolve(token){
+  const me=token||++st.run,alive=()=>me===st.run;
+  const sg=st.seg;st.kind='extrude';setSteps('extrude');st.object='';$('obj').textContent='';$('refine').hidden=true;
+  const {W,H,fg}=sg;
+  step(2);await tick();if(!alive())return;
+  const rows=[];
+  for(let y=0;y<H;y++){let l=-1,r=-1;for(let x=0;x<W;x++)if(fg[y*W+x]){if(l<0)l=x;r=x}if(l>=0)rows.push({y,r:(r-l+1)/2})}
+  const {axis}=roundness();
+  for(let p=0;p<+$('smooth').value;p++)for(let k=1;k<rows.length-1;k++)rows[k].r=(rows[k-1].r+2*rows[k].r+rows[k+1].r)/4;
+  const SEG=72,Sx=Math.max(W,H),pos=[],uv=[],idx=[],zk=+$('thick').value/0.6;
+  for(const {y,r} of rows)for(let j=0;j<=SEG;j++){const t=j/SEG*Math.PI*2,x=axis+r*Math.sin(t),z=r*Math.cos(t)*Math.min(1.6,zk);
+    pos.push((x+0.5-W/2)/Sx,-(y+0.5-H/2)/Sx,z/Sx);uv.push((x+0.5)/W,1-(y+0.5)/H)}
+  for(let k=0;k<rows.length-1;k++)for(let j=0;j<SEG;j++){const a=k*(SEG+1)+j,b=a+1,c=a+SEG+1,d=c+1;idx.push(a,c,b,b,c,d)}
+  const cap=(k,top)=>{const y=rows[k].y,ci=pos.length/3;pos.push((axis+0.5-W/2)/Sx,-(y+0.5-H/2)/Sx,0);uv.push((axis+0.5)/W,1-(y+0.5)/H);
+    for(let j=0;j<SEG;j++){const a=k*(SEG+1)+j;top?idx.push(ci,a,a+1):idx.push(ci,a+1,a)}};
+  cap(0,true);cap(rows.length-1,false);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(new THREE.BufferAttribute(pos.length/3>65535?new Uint32Array(idx):new Uint16Array(idx),1));
+  g.computeBoundingBox();const c=new THREE.Vector3();g.boundingBox.getCenter(c);g.translate(-c.x,-c.y,-c.z);g.computeVertexNormals();g.computeBoundingBox();
+  step(3);await tick();if(!alive()){g.dispose();return}
+  clearGroup();
+  const big=st.parts.slice().sort((a,b)=>b.area-a.area)[0]||{avg:'#999',hex:'#999999',mat:'plastic'};
+  const m=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.7,side:THREE.DoubleSide}));m.castShadow=m.receiveShadow=true;m.name='body';
+  m.userData={i:0,c:new THREE.Vector3(),base:new THREE.Vector3()};
+  const label=st.cats&&st.cats[0]?st.cats[0].name.split(',')[0]:'Body';
+  st.parts=[{name:label.charAt(0).toUpperCase()+label.slice(1),area:1,avg:big.avg,hex:big.hex,shape:'round',auto:'round',thick:1,mat:/bottle|glass|goblet|vase/.test(label)?'glass':/can\b|pot\b|pan|thermos/.test(label)?'metal':/mug|cup|bowl|teapot|vase/.test(label)?'ceramic':big.mat,color:null,hidden:false,mesh:m,f:null,rank:0}];
+  st.parts[0].pred={shape:'round',mat:st.parts[0].mat,thick:1};
+  const group=new THREE.Group();group.name='photo-3d';group.add(m);st.group=group;S.add(group);st.sel=-1;$('map').hidden=true;
+  explode();renderParts();placeGround();$('learn').disabled=true;
+  $('stat').textContent=`Round object · ${(idx.length/3).toLocaleString('en-US')} triangles · turned around its axis, so every side matches`;
+  m.material.color.set(CLAY);
+  await tick(420);if(!alive())return;
+  step(4);await tick(220);if(!alive())return;
+  paint();step(5);renderViews();
+}
+
+/* ---------- people and creatures: body from pose points, shaped by the photo outline ---------- */
+async function buildPerson(token){
+  const me=token||++st.run,alive=()=>me===st.run;
+  st.kind='ai';setSteps('body');step(0);await tick(100);step(1);
+  const {lm,w}=st.pose,{W,H,N,fg,lum,mean,dn}=st.seg;
+  // work in photo-grid pixels so the front view lines up with the photo exactly
+  const G=i=>({x:lm[i].x*W,y:lm[i].y*H});
+  const wd=(a,b)=>Math.hypot(w[a].x-w[b].x,w[a].y-w[b].y,w[a].z-w[b].z);
+  const pxPerM=Math.max(Math.hypot(G(11).x-G(12).x,G(11).y-G(12).y)/Math.max(wd(11,12),0.05),Math.hypot(G(23).x-G(24).x,G(23).y-G(24).y)/Math.max(wd(23,24),0.05),4);
+  const pxPerCm=pxPerM/100;
+  const P=i=>new THREE.Vector3(G(i).x-W/2,H/2-G(i).y,-w[i].z*pxPerM*0.6);
+  const inFg=(x,y)=>{x=Math.round(x);y=Math.round(y);return x>=0&&y>=0&&x<W&&y<H&&fg[y*W+x]};
+  // how wide is the photo outline across a line at point (x,y), measured along direction (nx,ny)
+  const across=(x,y,nx,ny,maxR)=>{if(!inFg(x,y))return 0;let a=0,b=0;while(a<maxR&&inFg(x+nx*(a+1),y+ny*(a+1)))a++;while(b<maxR&&inFg(x-nx*(b+1),y-ny*(b+1)))b++;return a+b+1};
+  const widthAlong=(A,B,def)=>{const dx=B.x-A.x,dy=B.y-A.y,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,ws=[];
+    for(const t of [0.3,0.5,0.7]){const v=across(A.x+dx*t,A.y+dy*t,nx,ny,def*3);if(v)ws.push(v)}
+    if(!ws.length)return def;ws.sort((a,b)=>a-b);return Math.min(def*1.5,Math.max(def*0.45,ws[0]))};
+  const Y=new THREE.Vector3(0,1,0),deg=r=>Math.round(r*1800/Math.PI)/10,rd=v=>Math.round(v*10)/10;
+  const parts=[],cover=[];
+  const limb=(name,a,b,dcm,mat)=>{const A=P(a),B=P(b),dir=B.clone().sub(A),len=dir.length();if(len<1)return;
+    const d=widthAlong(G(a),G(b),dcm*pxPerCm);
+    const e=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y,dir.normalize()),'XYZ'),c=A.clone().add(B).multiplyScalar(0.5);
+    parts.push({name,shape:'capsule',size:[d,len+d,d*0.9],pos:[c.x,c.y,c.z].map(rd),rot:[e.x,e.y,e.z].map(deg),color:'#999999',material:mat,radius:0});
+    cover.push({a:G(a),b:G(b),r:d/2})};
+  // torso, turned to face the way the shoulders face
+  const S=P(11).add(P(12)).multiplyScalar(0.5),Hp=P(23).add(P(24)).multiplyScalar(0.5);
+  const up=S.clone().sub(Hp),h=up.length();up.normalize();
+  const side=P(12).sub(P(11));side.sub(up.clone().multiplyScalar(side.dot(up))).normalize();
+  const fwd=new THREE.Vector3().crossVectors(side,up).normalize();
+  const te=new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,up,fwd),'XYZ');
+  const gS={x:(G(11).x+G(12).x)/2,y:(G(11).y+G(12).y)/2},gH={x:(G(23).x+G(24).x)/2,y:(G(23).y+G(24).y)/2};
+  const defW=Math.max(Math.hypot(G(11).x-G(12).x,G(11).y-G(12).y)*1.1,Math.hypot(G(23).x-G(24).x,G(23).y-G(24).y)*1.25);
+  const tw=widthAlong({x:gS.x*0.8+gH.x*0.2,y:gS.y*0.8+gH.y*0.2},{x:gS.x*0.2+gH.x*0.8,y:gS.y*0.2+gH.y*0.8},defW);
+  const tc=S.clone().add(Hp).multiplyScalar(0.5);
+  parts.push({name:'torso',shape:'roundbox',size:[rd(tw),rd(h*1.15),rd(tw*0.6)],pos:[tc.x,tc.y,tc.z].map(rd),rot:[te.x,te.y,te.z].map(deg),color:'#999999',material:'fabric',radius:rd(tw*0.2)});
+  cover.push({a:gS,b:gH,r:tw/2});
+  limb('left upper arm',11,13,10,'fabric');limb('left forearm',13,15,8,'fabric');limb('right upper arm',12,14,10,'fabric');limb('right forearm',14,16,8,'fabric');
+  limb('left thigh',23,25,16,'fabric');limb('left shin',25,27,11,'fabric');limb('right thigh',24,26,16,'fabric');limb('right shin',26,28,11,'fabric');
+  limb('left foot',29,31,9,'rubber');limb('right foot',30,32,9,'rubber');limb('left hand',15,19,7,'plastic');limb('right hand',16,20,7,'plastic');
+  // neck and head, sized from the outline around the face
+  const ear=P(7).add(P(8)).multiplyScalar(0.5),gE={x:(G(7).x+G(8).x)/2,y:(G(7).y+G(8).y)/2};
+  const hdDef=Math.max(Math.hypot(G(7).x-G(8).x,G(7).y-G(8).y)*1.4,18*pxPerCm);
+  const hd=Math.min(hdDef*1.5,Math.max(hdDef*0.7,across(gE.x,gE.y,1,0,hdDef*2)||hdDef));
+  const nd=ear.clone().sub(S),ne=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(Y,nd.clone().normalize()),'XYZ'),nk=S.clone().lerp(ear,0.45);
+  parts.push({name:'neck',shape:'cylinder',size:[rd(tw*0.3),rd(nd.length()*0.75),rd(tw*0.3)],pos:[nk.x,nk.y,nk.z].map(rd),rot:[ne.x,ne.y,ne.z].map(deg),color:'#999999',material:'plastic',radius:0});
+  parts.push({name:'head',shape:'sphere',size:[rd(hd),rd(hd*1.2),rd(hd*1.05)],pos:[ear.x,ear.y+hd*0.08,ear.z].map(rd),rot:[ne.x,ne.y,ne.z].map(deg),color:'#999999',material:'plastic',radius:0});
+  cover.push({a:gS,b:gE,r:tw*0.2},{a:gE,b:gE,r:hd*0.62});
+  if(!alive())return;
+
+  // anything in the outline the body does not cover (horns, wings, tail, claws, a bag) is traced from the photo
+  step(2);await tick();
+  const cov=new Uint8Array(N);
+  for(const c of cover){const x0=Math.max(0,Math.floor(Math.min(c.a.x,c.b.x)-c.r)),x1=Math.min(W-1,Math.ceil(Math.max(c.a.x,c.b.x)+c.r)),y0=Math.max(0,Math.floor(Math.min(c.a.y,c.b.y)-c.r)),y1=Math.min(H-1,Math.ceil(Math.max(c.a.y,c.b.y)+c.r));
+    const dx=c.b.x-c.a.x,dy=c.b.y-c.a.y,l2=dx*dx+dy*dy||1;
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const t=Math.max(0,Math.min(1,((x-c.a.x)*dx+(y-c.a.y)*dy)/l2)),ex=c.a.x+dx*t-x,ey=c.a.y+dy*t-y;if(ex*ex+ey*ey<=c.r*c.r*1.15)cov[y*W+x]=1}}
+  let rest=new Uint8Array(N);for(let i=0;i<N;i++)rest[i]=fg[i]&&!cov[i]?1:0;
+  // drop thin slivers along the body's edge (one erosion, one dilation)
+  const morph=(m,keep)=>{const o=new Uint8Array(N);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x,n=m[i-1]+m[i+1]+m[i-W]+m[i+W];o[i]=keep?(m[i]&&n===4?1:0):(m[i]||n>0?1:0)}return o};
+  rest=morph(morph(rest,true),false);for(let i=0;i<N;i++)rest[i]&=fg[i];
+  const rc=components(rest,W,H,null),extras=[],minA=Math.max(12,N*0.002);
+  const top=new Float32Array(N),Sx=Math.max(W,H);
+  let ei=0;
+  rc.sizes.forEach((sz,k)=>{if(sz<minA||ei>=12)return;
+    const m=new Uint8Array(N);let r=0,g=0,b=0;for(let i=0;i<N;i++)if(rest[i]&&rc.comp[i]===k){m[i]=1}
+    const os=outlineStats(m,W,H),shp=os.asp>2.6?'cylinder':'round';
+    const geo=solid(m,W,H,{...PROF[shp],t:shp==='cylinder'?0.8:0.3,smooth:2,det:0,back:1,dk:0,backDepth:0},null,top,lum,mean,null,0);
+    if(!geo)return;
+    geo.scale(Sx,Sx,Sx);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.7,side:THREE.DoubleSide}));
+    ei++;mesh.name='traced_'+ei;
+    extras.push({name:(os.asp>2.6?'Traced horn/limb ':'Traced piece ')+ei,mesh,hex:'#999999',mat:'plastic'});
+  });
+
+  // colours for the part list; the photo itself is painted on as texture
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(st.src,0,0,W,H);const px=cx.getImageData(0,0,W,H).data;
+  const at=(x,y)=>{const i=(Math.min(H-1,Math.max(0,Math.round(y)))*W+Math.min(W-1,Math.max(0,Math.round(x))))*4;return '#'+[px[i],px[i+1],px[i+2]].map(v=>v.toString(16).padStart(2,'0')).join('')};
+  parts.forEach(q=>{q.color=at(q.pos[0]+W/2,H/2-q.pos[1])});
+  extras.forEach(x=>{x.mesh.geometry.computeBoundingBox();const c=new THREE.Vector3();x.mesh.geometry.boundingBox.getCenter(c);x.hex=at(c.x+W/2,H/2-c.y)});
+
+  const r=cleanRecipe({object:st.cats&&!isPerson()?'creature':'person',parts});
+  st.recipe=r;st.orig=JSON.parse(JSON.stringify(r));st.object=r.object;$('obj').textContent=r.object;
+  // paint the photo on from the front; a point just outside the outline takes the colour of the nearest point inside,
+  // so no background leaks onto the body
+  const near=new Int32Array(N).fill(-1),q=new Int32Array(N);let qh=0,qt=0;
+  for(let i=0;i<N;i++)if(fg[i]){near[i]=i;q[qt++]=i}
+  while(qh<qt){const i=q[qh++],x=i%W,y=(i-x)/W;for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,y>0?i-W:-1,y<H-1?i+W:-1])if(j>=0&&near[j]<0){near[j]=near[i];q[qt++]=j}}
+  const project=v=>{const x=Math.min(W-1,Math.max(0,Math.round(v.x+W/2-0.5))),y=Math.min(H-1,Math.max(0,Math.round(H/2-v.y-0.5)));
+    let j=near[y*W+x];if(j<0)j=y*W+x;const jx=j%W,jy=(j-jx)/W;
+    // pull slightly inward so edge pixels (often half background) are not used
+    return [(jx+0.5)/W,1-(jy+0.5)/H]};
+  buildFromRecipe(r,{extras,project});
+  $('stat').textContent=`Body from 33 pose points, sized to the photo outline${extras.length?`, plus ${extras.length} traced piece${extras.length>1?'s':''} (horns, wings, tail…)`:''} · ${st.parts.length} parts`;
+  const keep=st.colour;st.colour=false;paint();st.colour=keep;
+  await tick(420);if(!alive())return;
+  step(3);renderViews();await tick(200);if(!alive())return;
+  step(4);paint();step(5);
+  if(sample)$('refine').hidden=false;
+}
+
+/* ---------- photo in ---------- */
+async function setSource(c){
+  st.src=c;st.object='';st.recipe=null;st.alpha=null;st.depth=null;st.cats=null;st.pose=null;$('seeOut').textContent='';
+  $('obj').textContent='';$('aiOut').textContent='';$('refine').hidden=true;$('sheet').hidden=true;$('savePng').hidden=true;$('restyle').hidden=true;$('sheetOut').textContent='';
+  if(window.THREE){if(st.tex)st.tex.dispose();st.tex=new THREE.CanvasTexture(c);st.tex.encoding=THREE.sRGBEncoding;st.tex.anisotropy=4}
+  const me=++st.run;
+  if($('usePhoneAI').checked&&!PA.failed){
+    setSteps('extrude');step(0);
+    try{await phoneAI();if(me!==st.run)return;const r=await runPhoneAI(c);if(me!==st.run)return;st.alpha=r.alpha;st.depth=r.depth;st.cats=r.cats;st.pose=r.pose}catch(e){}
+  }
+  makeClean();drawDepth();if(TR.on)trRefresh();
+  rebuild(true);
+}
+$('usePhoneAI').addEventListener('change',()=>{if(st.src)setSource(st.src)});
+$('file').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1024/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);setSource(c)};
+  im.onerror=()=>{msg('This photo could not be opened. Try a JPG or PNG.');URL.revokeObjectURL(url)};
+  im.src=url;e.target.value='';
+});
+function demoFish(){
+  const c=document.createElement('canvas');c.width=640;c.height=440;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,640,440);
+  x.fillStyle='#e0620c';x.beginPath();x.moveTo(470,220);x.quadraticCurveTo(560,120,612,104);x.quadraticCurveTo(568,220,612,336);x.quadraticCurveTo(560,320,470,220);x.fill();
+  x.fillStyle='#c8410a';x.beginPath();x.moveTo(240,128);x.quadraticCurveTo(320,36,400,130);x.fill();
+  x.beginPath();x.moveTo(270,312);x.quadraticCurveTo(320,396,370,310);x.fill();
+  const g=x.createRadialGradient(260,190,20,300,220,220);g.addColorStop(0,'#ffe08a');g.addColorStop(1,'#f39a14');
+  x.fillStyle=g;x.beginPath();x.ellipse(300,220,200,108,0,0,Math.PI*2);x.fill();
+  x.fillStyle='#fff1c8';x.beginPath();x.ellipse(300,268,150,46,0,0,Math.PI*2);x.fill();
+  x.strokeStyle='rgba(255,236,180,.7)';x.lineWidth=3;
+  for(let i=0;i<5;i++)for(let j=0;j<2;j++){x.beginPath();x.arc(250+i*42,170+j*40+(i%2)*16,16,-1.2,1.2);x.stroke()}
+  x.strokeStyle='#a9480a';x.lineWidth=5;x.beginPath();x.arc(178,220,62,-0.95,0.95);x.stroke();
+  x.fillStyle='#fff';x.beginPath();x.arc(150,192,24,0,7);x.fill();
+  x.fillStyle='#13242e';x.beginPath();x.arc(145,193,13,0,7);x.fill();
+  setSource(c);
+}
+function demoLaptop(){
+  const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,640,480);
+  const rr=(X,Y,w,h,r,f)=>{x.fillStyle=f;x.beginPath();x.roundRect(X,Y,w,h,r);x.fill()};
+  rr(120,40,400,260,14,'#b9bec4');rr(138,58,364,222,4,'#1d2b3a');
+  const g=x.createLinearGradient(138,58,502,280);g.addColorStop(0,'#2f6fb0');g.addColorStop(1,'#7cc3e6');rr(150,70,340,198,2,g);
+  rr(116,298,408,10,3,'#3a3f45');
+  x.fillStyle='#c9ced3';x.beginPath();x.moveTo(116,308);x.lineTo(524,308);x.lineTo(600,420);x.lineTo(40,420);x.closePath();x.fill();
+  x.fillStyle='#2a2e33';x.beginPath();x.moveTo(150,318);x.lineTo(490,318);x.lineTo(530,372);x.lineTo(110,372);x.closePath();x.fill();
+  x.strokeStyle='#454b52';x.lineWidth=2;
+  for(let r=0;r<4;r++){const y=322+r*12.5,l=150-r*10,rt=490+r*10;for(let k=0;k<=14;k++){const X=l+(rt-l)*k/14;x.beginPath();x.moveTo(X,y);x.lineTo(X+2,y+10);x.stroke()}}
+  rr(258,380,124,32,4,'#aeb3b8');
+  setSource(c);
+}
+$('dFish').addEventListener('click',demoFish);
+$('dLap').addEventListener('click',demoLaptop);
+
+let timer=0;
+const later=full=>{clearTimeout(timer);timer=setTimeout(()=>rebuild(full),170)};
+for(const id of ['thr','res','k'])$(id).addEventListener('input',()=>later(true));
+$('bg').addEventListener('change',()=>rebuild(true));
+for(const id of ['thick','det','smooth','depthK'])$(id).addEventListener('input',()=>later(false));
+$('flat').addEventListener('change',()=>rebuild(false));
+$('exp').addEventListener('input',()=>{explode();placeGround()});
+$('style').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  st.style=b.dataset.v;for(const x of $('style').children)x.setAttribute('aria-pressed',String(x===b));
+  st.parts.forEach(p=>{if(p.auto)p.shape=styleShape(p.auto)});rebuild(false)});
+
+/* ---------- helpers ---------- */
+function components(fg,W,H,lbl){
+  const N=W*H,comp=new Int32Array(N).fill(-1),q=new Int32Array(N),sizes=[];
+  for(let s=0;s<N;s++){if(!fg[s]||comp[s]>=0)continue;const id=sizes.length;let qh=0,qt=0;q[qt++]=s;comp[s]=id;const L=lbl?lbl[s]:0;
+    while(qh<qt){const i=q[qh++],x=i%W,y=(i-x)/W;
+      const tr=j=>{if(fg[j]&&comp[j]<0&&(!lbl||lbl[j]===L)){comp[j]=id;q[qt++]=j}};
+      if(x>0)tr(i-1);if(x<W-1)tr(i+1);if(y>0)tr(i-W);if(y<H-1)tr(i+W)}
+    sizes.push(qt)}
+  return {comp,sizes};
+}
+function distField(m,W,H){
+  const N=W*H,d=new Float32Array(N),Q=1.4142;
+  for(let i=0;i<N;i++)d[i]=m[i]?1e9:0;
+  const gd=(x,y)=>(x<0||y<0||x>=W||y>=H)?0:d[y*W+x];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!m[i])continue;d[i]=Math.min(d[i],gd(x-1,y)+1,gd(x,y-1)+1,gd(x-1,y-1)+Q,gd(x+1,y-1)+Q)}
+  for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;if(!m[i])continue;d[i]=Math.min(d[i],gd(x+1,y)+1,gd(x,y+1)+1,gd(x+1,y+1)+Q,gd(x-1,y+1)+Q)}
+  let D=0,at=-1;for(let i=0;i<N;i++)if(m[i]){d[i]-=1;if(d[i]>=D){D=d[i];at=i}}
+  return {d,D,at};
+}
+// fill the holes of a region; with fg given, only pixels of the object count (real see-through holes stay open)
+function fillHoles(lblEq,W,H,fg){
+  const N=W*H,out=new Uint8Array(N),q=new Int32Array(N),m=new Uint8Array(N);let qh=0,qt=0,a=0;
+  const push=i=>{if(!out[i]&&!lblEq(i)){out[i]=1;q[qt++]=i}};
+  for(let x=0;x<W;x++){push(x);push((H-1)*W+x)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
+  while(qh<qt){const i=q[qh++],x=i%W,y=(i-x)/W;if(x>0)push(i-1);if(x<W-1)push(i+1);if(y>0)push(i-W);if(y<H-1)push(i+W)}
+  for(let i=0;i<N;i++)if(!out[i]&&(!fg||fg[i])){m[i]=1;a++}
+  return {m,a};
+}
+function outlineStats(m,W,H){
+  let n=0,sx=0,sy=0;for(let i=0;i<m.length;i++)if(m[i]){sx+=i%W;sy+=(i-i%W)/W;n++}
+  if(n<4)return {rect:1,asp:1};
+  const mx=sx/n,my=sy/n;let a=0,b=0,c=0;
+  for(let i=0;i<m.length;i++)if(m[i]){const x=i%W-mx,y=(i-i%W)/W-my;a+=x*x;b+=x*y;c+=y*y}
+  const th=0.5*Math.atan2(2*b,a-c),cs=Math.cos(th),sn=Math.sin(th);
+  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;
+  for(let i=0;i<m.length;i++)if(m[i]){const x=i%W-mx,y=(i-i%W)/W-my,u=x*cs+y*sn,v=-x*sn+y*cs;if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v}
+  const L1=u1-u0+1,L2=v1-v0+1;
+  return {rect:n/(L1*L2),asp:Math.max(L1,L2)/Math.min(L1,L2)};
+}
+const guess=s=>s.rect>0.85?'box':s.asp>2.8?'cylinder':'round';
+function styleShape(auto){return st.style==='soft'?(auto==='box'?'round':auto):st.style==='hard'?(auto==='cylinder'?'cylinder':'box'):auto}
+
+/* ---------- stage 1: cut out (phone AI mask, or colour flood) ---------- */
+function makeMask(px,W,H){
+  const N=W*H,fg=new Uint8Array(N);
+  if(!$('bg').checked){fg.fill(1);return fg}
+  let alpha=false;for(let i=3;i<px.length;i+=4)if(px[i]<200){alpha=true;break}
+  if(alpha){for(let i=0;i<N;i++)fg[i]=px[i*4+3]>=128?1:0}
+  else if(st.alpha){for(let y=0;y<H;y++)for(let x=0;x<W;x++)fg[y*W+x]=sampleMap(st.alpha,x,y,W,H)>0.5?1:0}
+  else{
+    let r=0,g=0,b=0,n=0;const acc=i=>{r+=px[i*4];g+=px[i*4+1];b+=px[i*4+2];n++};
+    for(let x=0;x<W;x++){acc(x);acc((H-1)*W+x)}for(let y=0;y<H;y++){acc(y*W);acc(y*W+W-1)}
+    r/=n;g/=n;b/=n;const t=+$('thr').value,t2=t*t;
+    const near=i=>{const o=i*4,a=px[o]-r,c=px[o+1]-g,d=px[o+2]-b;return a*a+c*c+d*d<t2};
+    const bg=new Uint8Array(N),q=new Int32Array(N);let qh=0,qt=0;
+    const push=i=>{if(!bg[i]&&near(i)){bg[i]=1;q[qt++]=i}};
+    for(let x=0;x<W;x++){push(x);push((H-1)*W+x)}for(let y=0;y<H;y++){push(y*W);push(y*W+W-1)}
+    while(qh<qt){const i=q[qh++],x=i%W,y=(i-x)/W;if(x>0)push(i-1);if(x<W-1)push(i+1);if(y>0)push(i-W);if(y<H-1)push(i+W)}
+    for(let i=0;i<N;i++)fg[i]=bg[i]?0:1;
+    // background-coloured islands inside the object are see-through holes
+    const cand=new Uint8Array(N);for(let i=0;i<N;i++)cand[i]=fg[i]&&near(i)?1:0;
+    const hc=components(cand,W,H,null),minHole=Math.max(6,N*0.0015);
+    for(let i=0;i<N;i++)if(cand[i]&&hc.sizes[hc.comp[i]]>=minHole)fg[i]=0;
+  }
+  const {comp,sizes}=components(fg,W,H,null);
+  let best=-1,bs=0;sizes.forEach((s,i)=>{if(s>bs){bs=s;best=i}});
+  for(let i=0;i<N;i++)fg[i]=comp[i]===best?1:0;
+  return fg;
+}
+
+/* ---------- stage 3: one part as a closed solid with side walls, shaped by depth ---------- */
+function solid(m,W,H,P,base,top,lum,mean,dn,dmean){
+  const N=W*H,{d,D}=distField(m,W,H);if(D<0)return null;
+  const B=Math.max(1,P.rnd*Math.max(D,1)),Hh=P.k*P.t*Math.max(D,1);
+  const h=new Float32Array(N),tmp=new Float32Array(N);
+  for(let i=0;i<N;i++)if(m[i]){const t=Math.min(1,d[i]/B);h[i]=Hh*(P.r0+(1-P.r0)*Math.sqrt(1-(1-t)*(1-t)))}
+  for(let p=0;p<P.smooth;p++){
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!m[i])continue;
+      let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=W||Y>=H)continue;const j=Y*W+X;if(m[j]){s+=h[j];n++}}
+      tmp[i]=s/n}
+    for(let i=0;i<N;i++)if(m[i])h[i]=tmp[i]}
+  const Sx=Math.max(W,H),fid=new Int32Array(N).fill(-1),bid=new Int32Array(N).fill(-1),pos=[],uv=[],fz=new Float32Array(N),bz=new Float32Array(N);
+  const addV=(i,z)=>{const x=i%W,y=(i-x)/W;pos.push((x+0.5-W/2)/Sx,-(y+0.5-H/2)/Sx,z/Sx);uv.push((x+0.5)/W,1-(y+0.5)/H);return pos.length/3-1};
+  for(let i=0;i<N;i++){if(!m[i])continue;
+    const b0=base?base[i]:0,w=Math.min(1,d[i]/3);
+    // depth from the phone AI: whole object follows it; parts lying on another part keep only their own relief
+    const dz=dn?(base?(dn[i]-dmean)*0.6:dn[i])*P.dk:0;
+    const back=-h[i]*P.back-(base?0:dz*P.backDepth);
+    const front=Math.max(back+0.2,h[i]+dz+P.det*(lum[i]-mean)*Math.max(D,1)*0.25*w);
+    fz[i]=b0+front;bz[i]=b0+back;
+    fid[i]=addV(i,fz[i]);bid[i]=addV(i,bz[i]);if(fz[i]>top[i])top[i]=fz[i]}
+  const idx=[],cnt=new Map();
+  const tri=(a,b,c)=>{idx.push(fid[a],fid[b],fid[c],bid[a],bid[c],bid[b]);
+    for(const [u,v] of [[a,b],[b,c],[c,a]]){const k=u*N+v,r=v*N+u;if(cnt.has(r))cnt.delete(r);else cnt.set(k,[u,v])}};
+  for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){
+    const a=y*W+x,b=a+1,c=a+W,e=c+1,A=m[a],Bb=m[b],Cc=m[c],E=m[e],n=A+Bb+Cc+E;
+    if(n===4){tri(a,c,b);tri(b,c,e)}
+    else if(n===3){if(!A)tri(b,c,e);else if(!Bb)tri(a,c,e);else if(!Cc)tri(a,e,b);else tri(a,c,b)}
+  }
+  if(!idx.length)return null;
+  const wf=new Map(),wb=new Map();
+  const wv=(map,i,z)=>{let v=map.get(i);if(v===undefined){v=addV(i,z);map.set(i,v)}return v};
+  for(const [u,v] of cnt.values()){
+    if(fz[u]-bz[u]<1e-4&&fz[v]-bz[v]<1e-4)continue;
+    const Fu=wv(wf,u,fz[u]),Fv=wv(wf,v,fz[v]),Bu=wv(wb,u,bz[u]),Bv=wv(wb,v,bz[v]);
+    idx.push(Fu,Bu,Fv,Fv,Bu,Bv)}
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(new THREE.BufferAttribute(pos.length/3>65535?new Uint32Array(idx):new Uint16Array(idx),1));
+  return geo;
+}
+
+/* ---------- running the phone build ---------- */
+function rebuild(full){if(st.src&&window.THREE)(full||!st.seg?segment():buildDispatch()).catch(err=>msg('Something went wrong: '+(err.message||err)))}
+
+async function segment(){
+  const me=++st.run,alive=()=>me===st.run;
+  st.kind='extrude';setSteps('extrude');
+  step(0);await tick(30);if(!alive())return;
+  const src=st.src,G=+$('res').value,k=G/Math.max(src.width,src.height);
+  const W=Math.max(8,Math.round(src.width*k)),H=Math.max(8,Math.round(src.height*k)),N=W*H;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(src,0,0,W,H);
+  const px=cx.getImageData(0,0,W,H).data;
+  let fg=makeMask(px,W,H),cnt=0;for(let i=0;i<N;i++)cnt+=fg[i];
+  if(cnt<30){fg.fill(1);cnt=N;msg('The object could not be separated, so the whole photo was used.')}else msg('');
+
+  step(1);await tick();if(!alive())return;
+  // depth normalised inside the object: 0 = farthest, 1 = nearest
+  let dn=null;
+  if(st.depth){
+    dn=new Float32Array(N);const vals=[];
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(fg[i]){dn[i]=sampleMap(st.depth,x,y,W,H);vals.push(dn[i])}}
+    vals.sort((a,b)=>a-b);const lo=vals[Math.floor(vals.length*0.03)],hi=vals[Math.floor(vals.length*0.97)];
+    for(let i=0;i<N;i++)dn[i]=fg[i]?Math.min(1,Math.max(0,(dn[i]-lo)/((hi-lo)||1))):0;
+    // light smoothing
+    const t=dn.slice();for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!fg[i])continue;let s=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=i+dy*W+dx;if(fg[j]){s+=t[j];n++}}dn[i]=s/n}
+  }
+  const {lbl,n}=splitParts(px,fg,W,H,+$('k').value,cnt);
+  const lum=new Float32Array(N);let mean=0;
+  for(let i=0;i<N;i++){const o=i*4;lum[i]=(0.3*px[o]+0.59*px[o+1]+0.11*px[o+2])/255;if(fg[i])mean+=lum[i]}
+  mean/=cnt;
+  const label=[],filled=[],grp=objectGroup(),G3=[grp==='round'?1:0,grp==='boxy'?1:0,grp==='organic'||grp==='person'?1:0];
+  st.parts=[];
+  for(let p=0;p<n;p++){
+    let a=0,r=0,g=0,b=0,dsum=0,d2=0,tex=0;
+    for(let i=0;i<N;i++)if(lbl[i]===p){a++;const o=i*4;r+=px[o];g+=px[o+1];b+=px[o+2];
+      if(dn){dsum+=dn[i];d2+=dn[i]*dn[i]}
+      const x=i%W;if(x<W-1&&i+W<N)tex+=Math.abs(lum[i+1]-lum[i])+Math.abs(lum[i+W]-lum[i])}
+    r/=a;g/=a;b/=a;
+    const fill=fillHoles(i=>lbl[i]===p,W,H,fg),full=fillHoles(i=>lbl[i]===p,W,H,null);
+    filled.push(fill.m);
+    const os=outlineStats(fill.m,W,H);
+    const mx=Math.max(r,g,b)/255,mn=Math.min(r,g,b)/255;
+    const dm=dn?dsum/a:0.5,dsd=dn?Math.sqrt(Math.max(0,d2/a-dm*dm)):0;
+    label.push(distField(Uint8Array.from(lbl,v=>v===p?1:0),W,H).at);
+    st.parts.push({name:'Part '+(p+1),area:a,avg:`rgb(${r|0},${g|0},${b|0})`,hex:'#'+[r,g,b].map(v=>(v|0).toString(16).padStart(2,'0')).join(''),
+      stats:os,f:[os.rect,Math.min(2,Math.log(os.asp))/2,1-fill.a/full.a,0,Math.sqrt(a/cnt),dm,dsd*3,r/255,g/255,b/255,mx?(mx-mn)/mx:0,Math.min(1,tex/a*5),...G3],
+      auto:null,shape:null,thick:1,mat:'plastic',color:null,hidden:false,mesh:null,src:'outline'});
+  }
+  // which parts sit inside a bigger part's outline
+  st.parts.forEach((p,pi)=>{let best=0;
+    filled.forEach((m,qi)=>{if(qi===pi||st.parts[qi].area<=p.area)return;let c=0;for(let i=0;i<N;i++)if(lbl[i]===pi&&m[i])c++;best=Math.max(best,c/p.area)});
+    p.f[3]=best>0.6?1:0});
+  // first guess: outline rules, then the phone brain where it is confident
+  st.parts.forEach(p=>{p.auto=grp==='boxy'&&p.stats.rect>0.7?'box':grp==='round'&&p.stats.asp<2.8?'sphere':guess(p.stats)});
+  const pred=mlPredict(st.parts.map(p=>p.f));
+  st.parts.forEach((p,i)=>{const q=pred&&pred[i];
+    if(q){if(q.sc>0.45){p.auto=SKEYS[q.s];p.src='learned'}if(q.mc>0.4)p.mat=MKEYS[q.m];p.thick=Math.max(0.2,Math.min(2.5,q.t))}
+    p.shape=styleShape(p.auto)});
+  st.sel=-1;
+  st.seg={W,H,N,fg,lbl,n,lum,mean,label,cnt,dn};
+  drawMap();
+  await buildDispatch(me);
+  // what the system itself decided, so Save and learn can tell its mistakes from your fixes
+  if(me===st.run)st.parts.forEach(p=>{p.pred={shape:p.shape,mat:p.mat,thick:p.thick}});
+}
+
+function drawMap(){
+  const {W,H,N,lbl}=st.seg,cut=$('map');cut.width=W;cut.height=H;
+  const pc=cut.getContext('2d'),pd=pc.createImageData(W,H);
+  for(let i=0;i<N;i++){const p=lbl[i],o=i*4;if(p<0)continue;const c=PAL[p%PAL.length];pd.data[o]=parseInt(c.slice(1,3),16);pd.data[o+1]=parseInt(c.slice(3,5),16);pd.data[o+2]=parseInt(c.slice(5,7),16);pd.data[o+3]=255}
+  pc.putImageData(pd,0,0);
+}
+function drawDepth(){
+  const c=$('depthPic'),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  if(!st.depth){g.fillStyle='#4d6470';g.font='13px sans-serif';g.textAlign='center';g.fillText('No phone AI depth',80,64);return}
+  const m=st.depth,t=document.createElement('canvas');t.width=m.w;t.height=m.h;const tx=t.getContext('2d'),id=tx.createImageData(m.w,m.h);
+  let mn=1e9,mx=-1e9;for(const v of m.data){if(v<mn)mn=v;if(v>mx)mx=v}
+  for(let i=0;i<m.data.length;i++){const v=(m.data[i]-mn)/((mx-mn)||1),a=st.alpha?sampleMap(st.alpha,i%m.w,Math.floor(i/m.w),m.w,m.h):1;
+    const c2=Math.round(255*v);id.data[i*4]=c2*0.85;id.data[i*4+1]=c2*0.35+40;id.data[i*4+2]=255-c2*0.5;id.data[i*4+3]=a>0.5?255:40}
+  tx.putImageData(id,0,0);
+  const r=Math.min(c.width/st.src.width,c.height/st.src.height),w=st.src.width*r,h=st.src.height*r;
+  g.drawImage(t,(c.width-w)/2,(c.height-h)/2,w,h);
+}
+
+async function shape(token){
+  const me=token||++st.run,alive=()=>me===st.run;
+  const sg=st.seg;if(!sg)return;
+  if(st.kind!=='extrude'){st.kind='extrude';setSteps('extrude');st.object='';$('obj').textContent='';$('refine').hidden=true}
+  const {W,H,N,lbl,n,lum,mean,fg,dn}=sg;
+  step(2);await tick();if(!alive())return;
+  const T=+$('thick').value,sm=+$('smooth').value,det=dn?0:+$('det').value,flatBack=$('flat').checked,dk=+$('depthK').value*0.35*Math.max(W,H);
+  const masks=[];
+  for(let p=0;p<n;p++){const {m,a}=fillHoles(i=>lbl[i]===p,W,H,fg);masks.push({m,a,p})}
+  masks.sort((x,y)=>y.a-x.a);
+  const top=new Float32Array(N),topS=new Int8Array(N).fill(-1),geos=new Array(n).fill(null);
+  for(let k=0;k<masks.length;k++){
+    const {m,a,p}=masks[k],part=st.parts[p];let cov=0;
+    for(let i=0;i<N;i++)if(m[i]&&top[i]>0)cov++;
+    let base=null,dmean=0;
+    if(cov>0.6*a){base=new Float32Array(N);const votes=new Int32Array(SKEYS.length);let ds=0,dc=0;
+      for(let i=0;i<N;i++)if(m[i]){base[i]=top[i]*0.97;if(topS[i]>=0)votes[topS[i]]++;if(dn){ds+=dn[i];dc++}}
+      dmean=dc?ds/dc:0;
+      const parent=SKEYS[votes.indexOf(Math.max(...votes))];
+      if(part.src==='outline'&&!part.edited&&st.style!=='soft'&&(parent==='box'||parent==='flat')&&part.auto!=='cylinder')part.shape='flat';
+    }
+    const pr=PROF[part.shape]||PROF.round,hard=part.shape==='box'||part.shape==='flat';
+    geos[p]=solid(m,W,H,{...pr,t:T*part.thick,smooth:hard?Math.min(1,sm):sm,det:hard?det*0.3:det,back:base?0.35:flatBack?0.12:1,dk,backDepth:flatBack?0:0.5},base,top,lum,mean,dn,dmean);
+    const si=SKEYS.indexOf(part.shape);for(let i=0;i<N;i++)if(m[i])topS[i]=si;
+    part.rank=k;
+    if(k%3===2){await tick();if(!alive()){geos.forEach(g=>g&&g.dispose());return}}
+  }
+
+  step(3);await tick();if(!alive()){geos.forEach(g=>g&&g.dispose());return}
+  const box3=new THREE.Box3();geos.forEach(g=>{if(g){g.computeBoundingBox();box3.union(g.boundingBox)}});
+  const ctr=new THREE.Vector3();box3.getCenter(ctr);
+  clearGroup();
+  const group=new THREE.Group();group.name='photo-3d';
+  let tris=0;
+  geos.forEach((g,p)=>{const part=st.parts[p];part.mesh=null;if(!g)return;
+    g.translate(-ctr.x,-ctr.y,-ctr.z);g.computeVertexNormals();g.computeBoundingBox();
+    const m=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.7,side:THREE.DoubleSide}));
+    m.castShadow=m.receiveShadow=true;
+    const c=new THREE.Vector3();g.boundingBox.getCenter(c);
+    m.name=part.name.replace(/[^\w-]+/g,'_');m.userData={i:p,c,base:new THREE.Vector3()};m.visible=!part.hidden;
+    part.mesh=m;tris+=g.index.count/3;group.add(m)});
+  st.group=group;S.add(group);$('map').hidden=false;
+  explode();renderParts();placeGround();
+  $('stat').textContent=`${st.parts.length} parts · ${tris.toLocaleString('en-US')} triangles · ${dn?'shaped by phone AI depth':'shaped from outline'}`;
+  st.parts.forEach(p=>{if(p.mesh)p.mesh.material.color.set(CLAY)});
+  $('learn').disabled=false;
+
+  await tick(420);if(!alive())return;
+  step(4);await tick(220);if(!alive())return;
+  paint();step(5);renderViews();
+}
+function clearGroup(){st.project=null;if(st.group){S.remove(st.group);st.group.children.forEach(m=>{m.geometry.dispose();m.material.dispose()})}}
+
+/* ---------- colour, materials, spread, selection ---------- */
+function paint(){
+  const L=LIGHTS[st.light]||LIGHTS.studio;
+  st.parts.forEach((p,i)=>{if(!p.mesh)return;const m=p.mesh.material;
+    if(p.vc){// a mesh that carries its own colours per point (TripoSR)
+      const q=MATP[p.mat]||MATP.plastic;m.roughness=st.colour?q.r:0.7;m.metalness=st.colour?q.m:0;m.envMapIntensity=L.env;m.map=null;
+      m.vertexColors=st.colour&&!p.color;m.color.set(p.color||(st.colour?'#ffffff':CLAY));if(p.color)m.color.convertSRGBToLinear();
+      m.emissive.set(i===st.sel?0x3a0624:0x000000);m.needsUpdate=true;return}
+    if(st.colour){const q=MATP[p.mat]||MATP.plastic;m.roughness=q.r;m.metalness=q.m;m.clearcoat=q.cc||0;m.transmission=q.tr||0;m.thickness=q.tr?0.3:0;m.sheen=q.sh||0}
+    else{m.roughness=0.7;m.metalness=0;m.clearcoat=0;m.transmission=0;m.sheen=0}
+    m.envMapIntensity=L.env;
+    // hex colours are sRGB; the renderer works in linear light
+    if(st.kind==='ai'&&st.project&&st.colour&&!p.color){m.map=st.tex;m.color.set(0xffffff)}
+    else if(st.kind==='ai'){m.map=null;m.color.set(p.color||(st.colour?p.hex:CLAY)).convertSRGBToLinear()}
+    else if(p.color){m.map=null;m.color.set(p.color).convertSRGBToLinear()}
+    else if(st.colour){m.map=st.tex;m.color.set(0xffffff)}
+    else{m.map=null;m.color.set(CLAY)}
+    m.emissive.set(i===st.sel?0x3a0624:0x000000);m.needsUpdate=true});
+}
+function explode(){
+  const e=+$('exp').value,n=st.parts.length;
+  st.parts.forEach(p=>{if(!p.mesh)return;const u=p.mesh.userData,c=u.c,b=u.base;
+    if(st.kind==='ai')p.mesh.position.set(b.x+c.x*e*0.9,b.y+c.y*e*0.9,b.z+c.z*e*0.9);
+    else p.mesh.position.set(c.x*e*0.5,c.y*e*0.5,(p.rank-(n-1)/2)*e*0.14)});
+}
+const PRIMS={box:'Box',roundbox:'Rounded box',cylinder:'Cylinder',cone:'Cone',sphere:'Sphere',capsule:'Capsule',torus:'Ring',halfsphere:'Dome',wedge:'Wedge'};
+$('selMat').innerHTML=Object.entries(MATS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+function renderParts(){
+  const ai=st.kind==='ai';
+  $('parts').innerHTML=st.parts.map((p,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===st.sel}" class="${p.hidden?'off':''}"><i style="background:${esc(p.color||(ai?p.hex:p.avg))}"></i><span><b>${esc(p.name)}</b><small>${ai?(p.prim?PRIMS[p.prim.shape]:'Traced from photo'):SHAPES[p.shape]} · ${MATS[p.mat]||'Plastic'}${!ai&&p.src==='learned'?' · learned':''}</small></span></button>`).join('');
+  $('pcount').textContent=st.parts.length>1?`${st.parts.length} parts`:'';
+  const s=st.parts[st.sel];$('sel').hidden=!s;
+  if(s){
+    $('selShape').innerHTML=Object.entries(ai?PRIMS:SHAPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+    $('selShape').value=ai?(s.prim?s.prim.shape:'box'):s.shape;$('selShape').disabled=ai&&!s.prim;$('selMat').value=s.mat||'plastic';
+    $('selName').textContent=s.name;$('selColor').value=s.color||s.hex;$('selHide').checked=s.hidden;
+    $('selThickL').textContent=ai?'Part size':'Part thickness';
+    const v=ai?(s.scale||1):s.thick;$('selThick').value=v;$('selThick').nextElementSibling.textContent=v}
+}
+function select(i){st.sel=i===st.sel?-1:i;paint();renderParts()}
+$('parts').addEventListener('click',e=>{const b=e.target.closest('button');if(b)select(+b.dataset.i)});
+const cur=()=>st.parts[st.sel];
+$('selColor').addEventListener('input',e=>{const s=cur();if(!s)return;s.color=e.target.value;s.edited=true;paint();renderParts()});
+$('selPhoto').addEventListener('click',()=>{const s=cur();if(!s)return;s.color=null;paint();renderParts()});
+$('selHide').addEventListener('change',e=>{const s=cur();if(!s)return;s.hidden=e.target.checked;s.edited=true;if(s.mesh)s.mesh.visible=!s.hidden;renderParts();viewsLater()});
+$('selMat').addEventListener('change',e=>{const s=cur();if(!s)return;s.mat=e.target.value;s.edited=true;paint();renderParts();viewsLater()});
+$('selShape').addEventListener('change',e=>{const s=cur();if(!s)return;s.edited=true;
+  if(st.kind==='ai'){if(!s.prim)return;s.prim.shape=e.target.value;remesh(s);renderParts();viewsLater()}else{s.shape=e.target.value;rebuild(false)}});
+$('selThick').addEventListener('input',e=>{const s=cur();if(!s)return;s.edited=true;
+  if(st.kind==='ai'){s.scale=+e.target.value;remesh(s);placeGround();viewsLater()}else{s.thick=+e.target.value;later(false)}});
+
+/* ---------- clean photo on white ---------- */
+function makeClean(){
+  const src=st.src,G=256,k=G/Math.max(src.width,src.height);
+  const W=Math.max(8,Math.round(src.width*k)),H=Math.max(8,Math.round(src.height*k));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(src,0,0,W,H);
+  const fg=makeMask(cx.getImageData(0,0,W,H).data,W,H);
+  let x0=W,y0=H,x1=0,y1=0,n=0;
+  const mk=cx.createImageData(W,H);
+  for(let i=0;i<W*H;i++){const x=i%W,y=(i-x)/W;
+    const a=st.alpha?Math.round(255*Math.min(1,Math.max(0,(sampleMap(st.alpha,x,y,W,H)-0.3)/0.4))):fg[i]*255;
+    mk.data[i*4+3]=fg[i]?Math.max(a,0):0;if(fg[i]){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  const out=document.createElement('canvas');
+  if(n<30){out.width=src.width;out.height=src.height;out.getContext('2d').drawImage(src,0,0);st.cutout={cut:src,box:[0,0,src.width,src.height]}}
+  else{
+    const mc=document.createElement('canvas');mc.width=W;mc.height=H;mc.getContext('2d').putImageData(mk,0,0);
+    const cut=document.createElement('canvas');cut.width=src.width;cut.height=src.height;const c2=cut.getContext('2d');
+    c2.imageSmoothingEnabled=true;c2.drawImage(mc,0,0,src.width,src.height);c2.globalCompositeOperation='source-in';c2.drawImage(src,0,0);
+    const s=src.width/W,pad=Math.round(Math.max(x1-x0,y1-y0)*s*0.08);
+    const sx=Math.max(0,x0*s-pad),sy=Math.max(0,y0*s-pad),sw=Math.min(src.width,(x1+1)*s+pad)-sx,sh=Math.min(src.height,(y1+1)*s+pad)-sy;
+    st.cutout={cut,box:[x0*s,y0*s,(x1+1-x0)*s,(y1+1-y0)*s]};
+    out.width=Math.round(sw);out.height=Math.round(sh);const o=out.getContext('2d');
+    o.fillStyle='#fff';o.fillRect(0,0,out.width,out.height);o.drawImage(cut,sx,sy,sw,sh,0,0,sw,sh);
+  }
+  st.clean=out;
+  const cc=$('clean'),r=Math.min(160/out.width,120/out.height);
+  const g=cc.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,160,120);
+  g.drawImage(out,(160-out.width*r)/2,(120-out.height*r)/2,out.width*r,out.height*r);
+  if(sample)$('ai').disabled=false;
+}
+
+/* ---------- stage 2: split into parts ---------- */
+function splitParts(px,fg,W,H,K,cnt){
+  const N=W*H,lbl=new Int16Array(N).fill(-1);
+  const ids=[];for(let i=0;i<N;i++)if(fg[i])ids.push(i);
+  if(K<=1){for(const i of ids)lbl[i]=0;return {lbl,n:1}}
+  const col=i=>[px[i*4],px[i*4+1],px[i*4+2]];
+  const dist=(a,b)=>{const r=a[0]-b[0],g=a[1]-b[1],bb=a[2]-b[2];return 2*r*r+4*g*g+3*bb*bb};
+  const cen=[col(ids[ids.length>>1])];const md=new Float64Array(ids.length).fill(Infinity);
+  while(cen.length<K){let bi=0,bv=-1;for(let j=0;j<ids.length;j+=2){const v=Math.min(md[j],dist(col(ids[j]),cen[cen.length-1]));md[j]=v;if(v>bv){bv=v;bi=j}}cen.push(col(ids[bi]))}
+  for(let it=0;it<10;it++){
+    const sum=cen.map(()=>[0,0,0,0]);
+    for(const i of ids){const c=col(i);let b=0,bv=Infinity;for(let k=0;k<K;k++){const v=dist(c,cen[k]);if(v<bv){bv=v;b=k}}lbl[i]=b;const s=sum[b];s[0]+=c[0];s[1]+=c[1];s[2]+=c[2];s[3]++}
+    sum.forEach((s,k)=>{if(s[3])cen[k]=[s[0]/s[3],s[1]/s[3],s[2]/s[3]]});
+  }
+  for(let p=0;p<2;p++){const nl=lbl.slice();
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!fg[i])continue;const c=new Int16Array(K);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=W||Y>=H)continue;const j=Y*W+X;if(fg[j])c[lbl[j]]++}
+      let b=lbl[i];for(let k=0;k<K;k++)if(c[k]>c[b])b=k;nl[i]=b}
+    lbl.set(nl)}
+  let minA=Math.max(12,cnt*0.006),res;
+  for(let round=0;round<8;round++){
+    res=components(fg,W,H,lbl);const {comp,sizes}=res;
+    const small=sizes.map(s=>s<minA);
+    if(!small.some(Boolean)&&sizes.length<=20)break;
+    if(sizes.length>20&&!small.some(Boolean))minA*=1.6;
+    for(let sw=0;sw<60;sw++){let ch=0;
+      for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(!fg[i]||!small[comp[i]])continue;
+        for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,y>0?i-W:-1,y<H-1?i+W:-1]){if(j<0||!fg[j])continue;if(!small[comp[j]]){lbl[i]=lbl[j];comp[i]=comp[j];ch++;break}}}
+      if(!ch)break}
+    minA*=1.15;
+  }
+  res=components(fg,W,H,lbl);
+  for(let i=0;i<N;i++)lbl[i]=fg[i]?res.comp[i]:-1;
+  return {lbl,n:res.sizes.length};
+}
+
+/* ---------- Claude builds from solid pieces ---------- */
+let sample=null,aiCtl=null;
+async function aiSetup(){
+  try{sample=await window.claude.use('sample');if(!sample)return;
+    const lim=await sample.limits().catch(()=>null);if(!lim||!lim.images){sample=null;$('aiOut').textContent='Claude is not available in this view.';return}
+    if(st.clean)$('ai').disabled=false;$('restyle').dataset.ok='1'}catch{sample=null}
+}
+const num=(v,d)=>{v=+v;return isFinite(v)?v:d};
+function cleanRecipe(r){
+  if(!r||!Array.isArray(r.parts))return null;
+  const parts=r.parts.slice(0,60).map((q,i)=>({
+    name:String(q.name||'part '+(i+1)).slice(0,28),
+    shape:PRIMS[q.shape]?q.shape:'box',
+    size:[0,1,2].map(k=>Math.max(0.05,Math.abs(num(q.size&&q.size[k],1)))),
+    pos:[0,1,2].map(k=>num(q.pos&&q.pos[k],0)),
+    rot:[0,1,2].map(k=>num(q.rot&&q.rot[k],0)),
+    color:/^#[0-9a-f]{6}$/i.test(q.color)?q.color:'#bbbbbb',
+    material:MATS[q.material]?q.material:'plastic',
+    radius:Math.max(0,num(q.radius,0))}));
+  return parts.length?{object:String(r.object||'object').slice(0,40),parts}:null;
+}
+function primGeo(q,scale){
+  const [sx,sy,sz]=q.size.map(v=>v*scale);let g,s=[1,1,1];
+  switch(q.shape){
+    case 'roundbox':{const m=Math.min(sx,sy,sz),r=Math.min(q.radius*scale||m*0.15,m*0.48);g=THREE.RoundedBoxGeometry?new THREE.RoundedBoxGeometry(sx,sy,sz,3,r):new THREE.BoxGeometry(sx,sy,sz);break}
+    case 'cylinder':g=new THREE.CylinderGeometry(0.5,0.5,1,40);s=[sx,sy,sz];break;
+    case 'cone':g=new THREE.ConeGeometry(0.5,1,40);s=[sx,sy,sz];break;
+    case 'sphere':g=new THREE.SphereGeometry(0.5,40,24);s=[sx,sy,sz];break;
+    case 'capsule':{const r=Math.min(sx,sz)/2;g=new THREE.CapsuleGeometry(r,Math.max(0.01,sy-2*r),8,24);s=[sx/(2*r),1,sz/(2*r)];break}
+    case 'torus':g=new THREE.TorusGeometry(0.35,0.15,20,48);s=[sx,sy,sz/0.3];break;
+    case 'halfsphere':g=new THREE.SphereGeometry(0.5,40,16,0,Math.PI*2,0,Math.PI/2);g.translate(0,-0.25,0);s=[sx,sy/0.5,sz];break;
+    case 'wedge':{const v=[-.5,-.5,-.5, -.5,-.5,.5, -.5,.5,-.5, .5,-.5,-.5, .5,-.5,.5, .5,.5,-.5];
+      const f=[0,1,2, 3,5,4, 0,3,4, 0,4,1, 0,2,5, 0,5,3, 1,4,5, 1,5,2];
+      const pos=[];for(const i of f)pos.push(v[i*3],v[i*3+1],v[i*3+2]);
+      g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));s=[sx,sy,sz];break}
+    default:g=new THREE.BoxGeometry(1,1,1);s=[sx,sy,sz];
+  }
+  g.computeVertexNormals();return {g,s};
+}
+
+function remesh(p){if(!p.prim){p.mesh.scale.setScalar(p.scale||1);return}const {g,s}=primGeo(p.prim,p.scale||1);const m=p.mesh;m.geometry.dispose();m.geometry=g;m.scale.set(...s);projectUV(m)}
+function projectUV(m){
+  if(!st.project)return;m.updateMatrix();const g=m.geometry,pa=g.attributes.position,uv=new Float32Array(pa.count*2),v=new THREE.Vector3();
+  for(let i=0;i<pa.count;i++){v.fromBufferAttribute(pa,i).applyMatrix4(m.matrix);const t=st.project(v);uv[i*2]=t[0];uv[i*2+1]=t[1]}
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+}
+function buildFromRecipe(r,opts){
+  opts=opts||{};clearGroup();st.project=opts.project||null;
+  const group=new THREE.Group();group.name=r.object;
+  st.parts=r.parts.map(q=>{
+    const {g,s}=primGeo(q,1);
+    const m=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.7,side:THREE.DoubleSide}));
+    m.castShadow=m.receiveShadow=true;
+    m.position.set(...q.pos);m.rotation.set(...q.rot.map(d=>d*Math.PI/180),'XYZ');m.scale.set(...s);
+    m.name=q.name.replace(/[^\w-]+/g,'_')||'part';group.add(m);
+    projectUV(m);
+    return {name:q.name,prim:q,hex:q.color,mat:q.material,color:null,hidden:false,scale:1,mesh:m};
+  });
+  for(const x of opts.extras||[]){x.mesh.castShadow=x.mesh.receiveShadow=true;group.add(x.mesh);
+    st.parts.push({name:x.name,prim:null,hex:x.hex,mat:x.mat,color:null,hidden:false,scale:1,mesh:x.mesh,extra:true,vc:!!x.vc})}
+  const b=new THREE.Box3().setFromObject(group),c=new THREE.Vector3(),sz=new THREE.Vector3();b.getCenter(c);b.getSize(sz);
+  const k=1/Math.max(sz.x,sz.y,sz.z,1e-3);
+  group.scale.setScalar(k);group.position.copy(c).multiplyScalar(-k);
+  st.parts.forEach((p,i)=>{p.mesh.userData={i,base:p.mesh.position.clone(),c:p.mesh.position.clone().sub(c)}});
+  st.group=group;S.add(group);st.sel=-1;$('map').hidden=true;
+  let tris=0;group.children.forEach(m=>tris+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)/3);
+  $('stat').textContent=`${st.parts.length} parts · ${Math.round(tris).toLocaleString('en-US')} triangles · built by Claude`;
+  explode();renderParts();placeGround();$('learn').disabled=false;
+}
+function recipeNow(){
+  if(st.kind!=='ai'||!st.recipe)return null;
+  const r=(n,d)=>Math.round(n*d)/d;
+  return {object:st.object,parts:st.parts.filter(p=>!p.hidden&&p.prim).map(p=>{const q=p.prim,k=p.scale||1;
+    return {name:p.name,shape:q.shape,size:q.size.map(v=>r(v*k,10)),pos:q.pos.map(v=>r(v,10)),rot:q.rot.map(v=>r(v,1)),color:p.color||q.color,material:p.mat,...(q.shape==='roundbox'?{radius:r(q.radius*k,10)}:{})}})};
+}
+const DETAIL={simple:'6 to 12',normal:'12 to 25',high:'25 to 50'};
+let detail='normal';
+$('detail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;detail=b.dataset.v;for(const x of $('detail').children)x.setAttribute('aria-pressed',String(x===b))});
+const FORMAT=`Coordinates are centimetres: x to the right, y up, z toward the viewer (the side of the object shown in the photo faces +z). The object stands on y = 0.
+Pieces (size = [width x, height y, depth z] of the piece before rotation; pos = centre of the piece):
+- box, roundbox (box with rounded edges; "radius" = edge radius in cm)
+- cylinder (axis along y), cone (axis along y, tip at +y), capsule (axis along y)
+- sphere (ellipsoid when sizes differ), halfsphere (dome, flat side down)
+- torus (ring in the x-y plane, hole along z; size z = tube thickness). Use rings and thin pieces with gaps between them to show holes and openings.
+- wedge (ramp: full height at the back -z edge, zero at the front +z edge)
+rot = [x, y, z] degrees, applied in XYZ order. A cylinder on its side: rot [90,0,0] (axis along z) or [0,0,90] (axis along x).
+material, one of: plastic, metal, wood, glass, rubber, fabric, ceramic, paint.
+Reply with only JSON: {"object":"short name","parts":[{"name":"seat","shape":"roundbox","size":[45,5,45],"pos":[0,45,0],"rot":[0,0,0],"color":"#7a5230","material":"wood","radius":1}]}`;
+function lessonsText(){
+  const rules=lessons.filter(l=>l.kind==='rule').slice(0,25).map(l=>'- '+l.text).join('\n');
+  const ex=lessons.filter(l=>l.kind==='example').slice(0,2).map(l=>`A model the user approved ("${l.object}"):\n${l.text.slice(0,3500)}`).join('\n\n');
+  return (rules?`\nRules learned from the user (always follow them):\n${rules}\n`:'')+(ex?`\n${ex}\n`:'');
+}
+const aiErr={not_granted:'Claude was not allowed for this page.',rate_limited:'Too many requests right now. Try again in a minute.',image_rejected:'The image could not be sent. Try a smaller JPG.',refused:'Claude could not work on this.',invalid_json:'The answer could not be read. Try again.',session_expired:'Please sign in to Claude again.'};
+const blobOf=(c,t,q)=>new Promise(r=>c.toBlob(r,t,q));
+async function runAI(kind){
+  if(!sample||!st.clean)return;
+  const me=++st.run,alive=()=>me===st.run;
+  aiCtl=new AbortController();$('ai').disabled=true;$('refine').disabled=true;$('aiStop').hidden=false;
+  if(kind==='build'){st.kind='ai';setSteps('ai');step(0);await tick(200)}
+  step(1);
+  const status=t=>{$('aiOut').textContent=t};
+  status(kind==='build'?'Claude is studying the photo… (often 20–60 seconds)':'Claude is comparing every side with the photo…');
+  try{
+    const photo=await blobOf(st.clean,'image/jpeg',0.9);
+    let prompt,images=[photo];
+    if(kind==='build'){
+      prompt=`You are an expert 3D modeller. The image is a photo of one object on a white background.
+Rebuild it from ${DETAIL[detail]} solid pieces so it looks right from every side, not only from the front: real-world proportions, symmetry where the real object is symmetric, and the sides and parts the camera cannot see (back legs, far side, back panel). Count openings and holes in the photo and keep them open. Thin details (screens, labels, buttons) are thin boxes just on the surface. Pick colours and materials from the photo.${st.cats&&st.cats[0]?` A small on-device classifier thinks this is: ${st.cats.slice(0,3).map(c=>c.name).join(' / ')} (it can be wrong).`:''}
+${FORMAT}
+${lessonsText()}`;
+    }else{
+      images.push(await viewSheetBlob());
+      prompt=`You are an expert 3D modeller checking your own work. Image 1 is the photo of the real object. Image 2 shows renders of your current model from the front, back, left, right, top and a three-quarter angle (labelled).
+Current model:
+${JSON.stringify(recipeNow())}
+Compare the renders with the photo. Fix wrong proportions, floating or misplaced pieces, gaps, pieces poking through each other, missing parts, wrong holes and wrong colours or materials. Keep what is already right.
+${FORMAT}
+${lessonsText()}
+Reply with the complete corrected model.`;
+    }
+    let shown=false;
+    const out=await sample.json(prompt,{images,signal:aiCtl.signal,cache:false,onText:()=>{if(!shown){shown=true;status('Claude is writing the model…')}}});
+    if(!alive())return;
+    const r=cleanRecipe(out);if(!r)throw {code:'invalid_json'};
+    step(2);
+    st.recipe=r;st.orig=JSON.parse(JSON.stringify(r));st.object=r.object;$('obj').textContent=r.object;
+    buildFromRecipe(r);st.colour=false;paint();st.colour=$('tColor').getAttribute('aria-pressed')==='true';
+    await tick(500);if(!alive())return;
+    step(3);renderViews();
+    await tick(300);if(!alive())return;
+    step(4);paint();step(5);
+    status(`Built "${r.object}" from ${r.parts.length} pieces. Fix anything wrong and press Save and learn, or press Refine.`);
+    $('refine').hidden=false;
+  }catch(e){
+    const c=e&&e.code;
+    status(c==='cancelled'?'Stopped.':(aiErr[c]||'Claude could not finish. Try again.'));
+    if(c==='not_granted'||c==='sampling_disabled'||c==='images_unavailable'){$('ai').hidden=true;$('refine').hidden=true}
+  }finally{$('ai').disabled=false;$('refine').disabled=false;$('aiStop').hidden=true}
+}
+$('ai').addEventListener('click',()=>runAI('build'));
+$('refine').addEventListener('click',()=>runAI('refine'));
+$('aiStop').addEventListener('click',()=>{if(aiCtl)aiCtl.abort()});
+
+/* ---------- rendering views and the showcase image ---------- */
+const VIEWS=[['Front',[0,0.12,1]],['Back',[0,0.12,-1]],['Left',[-1,0.12,0]],['Right',[1,0.12,0]],['Top',[0,1,0.0001]],['3/4',[1,0.6,1]]];
+let vt=0;const viewsLater=()=>{clearTimeout(vt);vt=setTimeout(renderViews,400)};
+// render one camera into a canvas (rendered at 2x for smooth edges)
+function shot(dir,dist,w,h,bg,fov){
+  const s=2,W=w*s,H=h*s,cam=new THREE.PerspectiveCamera(fov||30,w/h,0.01,50);
+  const v=new THREE.Vector3(...dir).normalize();cam.position.copy(v.multiplyScalar(dist));
+  if(Math.abs(dir[1])>0.9&&Math.abs(dir[0])<0.01)cam.up.set(0,0,-1);cam.lookAt(0,0,0);
+  const rt=new THREE.WebGLRenderTarget(W,H);rt.texture.encoding=THREE.sRGBEncoding;
+  const old=S.background;S.background=new THREE.Color(bg);
+  R.setRenderTarget(rt);R.render(S,cam);const buf=new Uint8Array(W*H*4);R.readRenderTargetPixels(rt,0,0,W,H,buf);R.setRenderTarget(null);
+  S.background=old;rt.dispose();
+  const big=document.createElement('canvas');big.width=W;big.height=H;const bx=big.getContext('2d'),id=bx.createImageData(W,H);
+  for(let y=0;y<H;y++)id.data.set(buf.subarray((H-1-y)*W*4,(H-y)*W*4),y*W*4);
+  bx.putImageData(id,0,0);
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(big,0,0,w,h);return c;
+}
+function withCleanState(fn){
+  const e=$('exp').value,sel=st.sel;$('exp').value=0;explode();placeGround();st.sel=-1;paint();
+  try{return fn()}finally{$('exp').value=e;explode();placeGround();st.sel=sel;paint()}
+}
+function renderViews(){
+  if(!st.group)return;
+  const shots=withCleanState(()=>VIEWS.map(([n,d])=>[n,shot(d,2.5,220,220,'#ffffff').toDataURL('image/png')]));
+  $('views').innerHTML=shots.map(([n,u],i)=>`<button type="button" data-i="${i}"><img alt="${n} view" src="${u}"><span>${n}</span></button>`).join('');
+}
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!C)return;const d=VIEWS[+b.dataset.i][1];C.position.copy(new THREE.Vector3(...d).normalize().multiplyScalar(1.9));O.update()});
+async function viewSheetBlob(){
+  const c=document.createElement('canvas');c.width=768;c.height=532;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,768,532);x.fillStyle='#000';x.font='bold 18px sans-serif';
+  withCleanState(()=>VIEWS.forEach(([n,d],i)=>{const X=(i%3)*256,Y=Math.floor(i/3)*266;x.drawImage(shot(d,2.5,256,246,'#ffffff'),X,Y+20);x.fillText(n,X+8,Y+18)}));
+  return blobOf(c,'image/png');
+}
+let sheetCanvas=null;
+function makeSheet(){
+  if(!st.group)return;
+  const bg=$('bgc').value,c=document.createElement('canvas');c.width=1600;c.height=1000;const x=c.getContext('2d');
+  x.fillStyle=bg;x.fillRect(0,0,1600,1000);
+  const dark=parseInt(bg.slice(1,3),16)+parseInt(bg.slice(3,5),16)+parseInt(bg.slice(5,7),16)<380;
+  const ink=dark?'#eef3f0':'#13242e';
+  withCleanState(()=>{
+    x.drawImage(shot([1,0.45,1.1],2.35,1000,1000,bg,32),0,0);
+    const cells=[['Front',[0,0.12,1],2.5],['Back',[0,0.12,-1],2.5],['Left',[-1,0.12,0],2.5],['Right',[1,0.12,0],2.5],['Top',[0,1,0.0001],2.5],['Far',[-1,0.35,1.2],4.2]];
+    cells.forEach(([n,d,dist],i)=>{const X=1000+(i%2)*300,Y=Math.floor(i/2)*333;x.drawImage(shot(d,dist,300,333,bg,30),X,Y);x.fillStyle=ink;x.font='600 20px Overpass, sans-serif';x.fillText(n,X+14,Y+30)});
+  });
+  x.fillStyle=ink;x.font='800 44px Overpass, sans-serif';x.fillText(st.object||'3D model',36,70);
+  x.font='400 20px Overpass, sans-serif';x.fillText(`${(MATS_LABEL())} · ${$('light').selectedOptions[0].text}`,36,102);
+  sheetCanvas=c;$('sheet').src=c.toDataURL('image/png');$('sheet').hidden=false;$('savePng').hidden=!dl;$('restyle').hidden=!$('restyle').dataset.ok;
+  $('sheetOut').textContent='Showcase ready. Change the light, background or part materials and press Make again, or let Claude restyle it.';
+}
+const MATS_LABEL=()=>[...new Set(st.parts.filter(p=>!p.hidden).map(p=>MATS[p.mat]||'Plastic'))].slice(0,4).join(', ');
+$('mkSheet').addEventListener('click',()=>{if(!st.group){$('sheetOut').textContent='Build a model first.';return}$('sheetOut').textContent='Rendering…';setTimeout(makeSheet,30)});
+$('savePng').addEventListener('click',()=>{if(sheetCanvas)sheetCanvas.toBlob(b=>save(fname()+'-showcase.png',b),'image/png')});
+$('restyle').addEventListener('click',async()=>{
+  if(!sample||!sheetCanvas)return;$('restyle').disabled=true;$('sheetOut').textContent='Claude is looking at the showcase…';
+  try{
+    const imgs=[await blobOf(st.clean,'image/jpeg',0.9),await blobOf(sheetCanvas,'image/jpeg',0.85)];
+    const list=st.parts.map((p,i)=>`${i+1}: ${p.name} (now ${MATS[p.mat]||'Plastic'})`).join('\n');
+    const out=await sample.json(`Image 1 is a photo of a real object. Image 2 is a showcase render of a 3D model of it. Make the showcase look as close to the real object as possible and attractive.
+Choose lighting from: studio, soft, sunset, dramatic. Choose a background colour that suits the object. For each numbered part choose a material from: ${MKEYS.join(', ')}.
+Parts:
+${list}
+Reply with only JSON: {"light":"studio","background":"#eef1f4","parts":[{"id":1,"material":"metal"}],"why":"one short sentence"}`,{images:imgs,cache:false});
+    if(out&&LIGHTS[out.light]){$('light').value=out.light;setLight(out.light)}
+    if(out&&/^#[0-9a-f]{6}$/i.test(out.background))$('bgc').value=out.background;
+    if(out&&Array.isArray(out.parts))for(const q of out.parts){const p=st.parts[(+q.id||0)-1];if(p&&MATS[q.material])p.mat=q.material}
+    paint();renderParts();makeSheet();
+    if(out&&typeof out.why==='string')$('sheetOut').textContent='Claude: '+out.why.slice(0,200);
+  }catch(e){$('sheetOut').textContent=aiErr[e&&e.code]||'Claude could not restyle it. Try again.'}
+  finally{$('restyle').disabled=false}
+});
+
+/* ---------- the phone brain: a small network trained on this phone ---------- */
+const ML={tf:null,model:null,samples:[],acc:null,busy:false};
+async function mlLoad(){
+  if(ML.tf)return ML.tf;
+  await loadScript('lib/tf.min.js');
+  ML.tf=window.tf;await ML.tf.ready();return ML.tf;
+}
+function mlBuild(tf){
+  const inp=tf.input({shape:[15]});
+  let h=tf.layers.dense({units:32,activation:'relu'}).apply(inp);h=tf.layers.dense({units:32,activation:'relu'}).apply(h);
+  const s=tf.layers.dense({units:SKEYS.length,activation:'softmax'}).apply(h),m=tf.layers.dense({units:MKEYS.length,activation:'softmax'}).apply(h),t=tf.layers.dense({units:1}).apply(h);
+  const model=tf.model({inputs:inp,outputs:[s,m,t]});
+  model.compile({optimizer:tf.train.adam(0.01),loss:['categoricalCrossentropy','categoricalCrossentropy','meanSquaredError']});
+  return model;
+}
+async function mlTrain(){
+  if(ML.samples.length<3||ML.busy)return;ML.busy=true;
+  try{
+    const tf=await mlLoad();
+    if(ML.model)ML.model.dispose();ML.model=mlBuild(tf);
+    const S2=ML.samples,X=tf.tensor2d(S2.map(s=>pad15(s.f))),Ys=tf.oneHot(tf.tensor1d(S2.map(s=>s.s),'int32'),SKEYS.length),Ym=tf.oneHot(tf.tensor1d(S2.map(s=>s.m),'int32'),MKEYS.length),Yt=tf.tensor2d(S2.map(s=>[Math.log(s.t)]));
+    await ML.model.fit(X,[Ys,Ym,Yt],{epochs:Math.min(200,40+S2.length*2),batchSize:32,shuffle:true,verbose:0});
+    const ps=ML.model.predict(X)[0].argMax(1).dataSync();let ok=0;S2.forEach((s,i)=>{if(ps[i]===s.s)ok++});
+    ML.acc=ok/S2.length;[X,Ys,Ym,Yt].forEach(t=>t.dispose());
+    $('nAcc').textContent=Math.round(ML.acc*100)+'%';
+  }finally{ML.busy=false}
+}
+const pad15=f=>f.length>=15?f.slice(0,15):[...f,...Array(15-f.length).fill(0)];
+function mlPredict(F){
+  if(!ML.model||ML.samples.length<3||!F.length)return null;
+  return ML.tf.tidy(()=>{const [s,m,t]=ML.model.predict(ML.tf.tensor2d(F.map(pad15)));const sa=s.arraySync(),ma=m.arraySync(),ta=t.arraySync();
+    return F.map((_,i)=>{const si=sa[i].indexOf(Math.max(...sa[i])),mi=ma[i].indexOf(Math.max(...ma[i]));return {s:si,sc:sa[i][si],m:mi,mc:ma[i][mi],t:Math.exp(ta[i][0])}})});
+}
+$('learn').addEventListener('click',async()=>{
+  const out=$('learnOut');$('learn').disabled=true;
+  try{
+    if(st.kind==='ai'){
+      const r=recipeNow();if(!r)return;
+      const notes=[];
+      st.parts.forEach((p,i)=>{const o=st.orig&&st.orig.parts[i];if(!o)return;
+        if(p.hidden)notes.push(`A ${r.object} has no "${o.name}" piece like the one you added.`);
+        else{if(p.prim.shape!==o.shape)notes.push(`In a ${r.object}, the "${p.name}" is a ${p.prim.shape}, not a ${o.shape}.`);
+          if(Math.abs((p.scale||1)-1)>0.1)notes.push(`In a ${r.object}, the "${p.name}" is about ${(p.scale||1).toFixed(1)}× the size you first gave it.`);
+          if(p.mat!==o.material)notes.push(`In a ${r.object}, the "${p.name}" is ${p.mat}, not ${o.material}.`)}});
+      for(const t of notes.slice(0,8))await addLesson({kind:'rule',text:t});
+      await addLesson({kind:'example',object:r.object,text:JSON.stringify(r)});
+      st.orig=JSON.parse(JSON.stringify(st.recipe));
+      out.textContent=notes.length?`Learned ${notes.length} correction${notes.length>1?'s':''} and saved this ${r.object} as a good example. Claude will use them next time.`:`Saved this ${r.object} as a good example. Claude will use it next time.`;
+      return;
+    }
+    const items=st.parts.filter(p=>!p.hidden&&p.f).map(p=>({f:p.f,s:Math.max(0,SKEYS.indexOf(p.shape)),m:Math.max(0,MKEYS.indexOf(p.mat)),t:p.thick}));
+    const fixes=st.parts.filter(p=>p.pred&&!p.hidden).flatMap(p=>[
+      p.shape!==p.pred.shape?`${p.name}: ${SHAPES[p.pred.shape]} → ${SHAPES[p.shape]}`:null,
+      p.mat!==p.pred.mat?`${p.name}: ${MATS[p.pred.mat]} → ${MATS[p.mat]}`:null,
+      Math.abs(p.thick-p.pred.thick)>0.15?`${p.name}: thickness ${p.pred.thick.toFixed(1)} → ${p.thick.toFixed(1)}`:null]).filter(Boolean);
+    ML.samples.push(...items);$('nEx').textContent=ML.samples.length;
+    try{if(db)await db.doc('samples/'+Date.now().toString(36)).set({items:JSON.stringify(items),at:Date.now()});else localStorage.setItem('photo3d-samples',JSON.stringify(ML.samples.slice(-3000)))}catch{}
+    out.textContent='Training on this phone…';
+    if(ML.samples.length<3){out.textContent=`Saved ${items.length} examples. Training starts after 3.`;return}
+    await mlTrain();
+    st.parts.forEach(p=>{if(p.pred)p.pred={shape:p.shape,mat:p.mat,thick:p.thick}});
+    out.textContent=`Trained on ${ML.samples.length} examples, shape accuracy ${Math.round(ML.acc*100)}%. `+(fixes.length?`Mistakes it learned from: ${fixes.slice(0,6).join('; ')}.`:'No mistakes this time; your approval was saved too.');
+  }catch(e){out.textContent='Could not learn this time: '+(e.message||e)}
+  finally{$('learn').disabled=false}
+});
+
+/* ---------- rules and examples for Claude ---------- */
+let db=null,lessons=[];
+const LS='photo3d-lessons';
+async function loadMemory(){
+  try{db=await window.claude.use('db')}catch{db=null}
+  try{
+    if(db){const snap=await db.collection('lessons').get();lessons=snap.docs.map(d=>({id:d.id,...d.data()}))}
+    else lessons=JSON.parse(localStorage.getItem(LS)||'[]');
+  }catch{try{lessons=JSON.parse(localStorage.getItem(LS)||'[]')}catch{lessons=[]}}
+  lessons.sort((a,b)=>(b.at||0)-(a.at||0));showLessons();
+  try{
+    if(db){const snap=await db.collection('samples').get();ML.samples=snap.docs.flatMap(d=>{try{return JSON.parse(d.data().items)}catch{return []}})}
+    else ML.samples=JSON.parse(localStorage.getItem('photo3d-samples')||'[]');
+  }catch{ML.samples=[]}
+  $('nEx').textContent=ML.samples.length;
+  if(ML.samples.length>=3)mlTrain().then(()=>{if(st.kind==='extrude'&&st.src&&!st.parts.some(p=>p.edited))rebuild(true)}).catch(()=>{});
+}
+async function addLesson(l){
+  l.at=Date.now();l.id=l.at.toString(36)+Math.random().toString(36).slice(2,6);
+  lessons.unshift(l);showLessons();
+  try{if(db)await db.doc('lessons/'+l.id).set({kind:l.kind,object:l.object||'',text:l.text,at:l.at});else localStorage.setItem(LS,JSON.stringify(lessons.slice(0,80)))}
+  catch{msg('Could not store that lesson permanently.')}
+}
+function showLessons(){
+  const r=lessons.filter(l=>l.kind==='rule').length;
+  $('nRules').textContent=r;
+  $('lessons').innerHTML=lessons.slice(0,8).map(l=>`<li>${l.kind==='rule'?esc(l.text):'Good model: '+esc(l.object)}</li>`).join('');
+  $('forget').hidden=!lessons.length&&!ML.samples.length;
+}
+$('addRule').addEventListener('click',()=>{const t=$('rule').value.trim();if(!t)return;addLesson({kind:'rule',text:t.slice(0,300)});$('rule').value='';msg('Rule saved. Claude will follow it in every build.')});
+let sure=false;
+$('forget').addEventListener('click',async()=>{
+  if(!sure){sure=true;$('forget').textContent='Tap again to forget all';setTimeout(()=>{sure=false;$('forget').textContent='Forget everything'},4000);return}
+  const old=lessons;lessons=[];ML.samples=[];ML.acc=null;if(ML.model){ML.model.dispose();ML.model=null}
+  $('nEx').textContent='0';$('nAcc').textContent='–';showLessons();sure=false;$('forget').textContent='Forget everything';
+  try{if(db){for(const l of old)await db.doc('lessons/'+l.id).delete();const s=await db.collection('samples').get();for(const d of s.docs)await db.doc('samples/'+d.id).delete()}localStorage.removeItem(LS);localStorage.removeItem('photo3d-samples')}catch{}
+});
+
+/* ---------- TripoSR full 3D (Android app only) ---------- */
+const TR={on:!!(window.Android&&window.Android.tripoInfo)};
+function trInfo(){try{return JSON.parse(Android.tripoInfo())}catch{return {ready:false,total:0,busy:false}}}
+function trRefresh(){
+  if(!TR.on)return;const i=trInfo();$('trCard').hidden=false;
+  $('trDl').hidden=i.ready||i.busy;$('trDl').textContent=`Download TripoSR (${Math.round(i.total/1e6)} MB, once)`;
+  $('trRun').disabled=!i.ready||!st.cutout||i.busy;
+  if(!i.ready&&!i.busy&&!$('trOut').textContent)$('trOut').textContent='TripoSR needs a one-time download. Use Wi-Fi.';
+}
+const trBar=p=>{$('trBar').hidden=p==null;if(p!=null)$('trBar').firstElementChild.style.width=Math.round(p)+'%'};
+window.__tripo=async e=>{
+  if(e.type==='download'){trBar(e.got/e.total*100);$('trOut').textContent=`Downloading TripoSR… ${(e.got/1e6).toFixed(0)} of ${(e.total/1e6).toFixed(0)} MB. Keep the app open.`}
+  else if(e.type==='downloaded'){trBar(null);$('trOut').textContent='TripoSR is ready on this phone.';trRefresh()}
+  else if(e.type==='progress'){trBar(e.pct);$('trOut').textContent=e.text+'…';step(Math.min(4,e.stage))}
+  else if(e.type==='error'){trBar(null);$('trOut').textContent=e.msg;trRefresh()}
+  else if(e.type==='done'){trBar(null);try{await trLoad(e)}catch(err){$('trOut').textContent='Could not show the model: '+(err.message||err)}trRefresh()}
+};
+$('trDl').addEventListener('click',()=>{Android.tripoDownload();$('trDl').hidden=true;$('trOut').textContent='Starting the download…'});
+$('trRun').addEventListener('click',()=>{
+  if(!st.cutout){$('trOut').textContent='Choose a photo first.';return}
+  st.run++;setSteps('tripo');step(0);trBar(1);
+  $('trRun').disabled=true;$('trOut').textContent='Starting… this takes about a minute on a mid-range phone.';
+  Android.tripoRun(trInput().split(',')[1],+$('trRes').value);
+});
+// TripoSR wants the object centred on grey, filling 85% of a 512 x 512 square
+function trInput(){
+  const {cut,box}=st.cutout,side=Math.max(box[2],box[3])/0.85,k=512/side;
+  const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
+  x.fillStyle='rgb(128,128,128)';x.fillRect(0,0,512,512);
+  x.drawImage(cut,box[0],box[1],box[2],box[3],(512-box[2]*k)/2,(512-box[3]*k)/2,box[2]*k,box[3]*k);
+  return c.toDataURL('image/png');
+}
+async function trLoad(e){
+  const buf=await (await fetch(e.file+'?t='+Date.now())).arrayBuffer(),dv=new DataView(buf),nv=dv.getInt32(0,true),nf=dv.getInt32(4,true);
+  const pos=new Float32Array(buf,8,nv*3),col=new Float32Array(buf,8+nv*12,nv*3),idx=new Uint32Array(buf,8+nv*24,nf*3);
+  // TripoSR's axes to ours (y up, the photo's side facing the camera): (x, y, z) -> (-y, z, -x)
+  const p2=new Float32Array(nv*3),c2=new Float32Array(nv*3);
+  for(let i=0;i<nv;i++){p2[i*3]=-pos[i*3+1];p2[i*3+1]=pos[i*3+2];p2[i*3+2]=-pos[i*3];for(let k=0;k<3;k++)c2[i*3+k]=Math.pow(Math.min(1,Math.max(0,col[i*3+k])),2.2)}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(p2,3));g.setAttribute('color',new THREE.BufferAttribute(c2,3));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.6,side:THREE.DoubleSide}));mesh.name='triposr';
+  st.kind='ai';st.object=st.cats&&st.cats[0]?st.cats[0].name.split(',')[0]:'object';$('obj').textContent=st.object;
+  const r={object:st.object,parts:[]};st.recipe=r;st.orig={object:st.object,parts:[]};
+  buildFromRecipe(r,{extras:[{name:'TripoSR model',mesh,hex:'#999999',mat:'plastic',vc:true}]});
+  $('stat').textContent=`TripoSR full 3D · ${nf.toLocaleString('en-US')} triangles · made on this phone in ${Math.round(e.ms/1000)} s`;
+  $('trOut').textContent='Done. Turn it around: TripoSR made the back and sides too.';
+  step(4);paint();step(5);renderViews();
+}
+if(TR.on){trRefresh();$('aiOut').textContent='Building with Claude works on the claude.ai page; in the app, use phone AI or TripoSR.'}
+
+/* ---------- export ---------- */
+function stlBlob(){
+  const ms=st.parts.filter(p=>!p.hidden&&p.mesh).map(p=>p.mesh);
+  st.group.updateMatrixWorld(true);
+  let n=0;ms.forEach(m=>{const g=m.geometry;n+=(g.index?g.index.count:g.attributes.position.count)/3});
+  const buf=new ArrayBuffer(84+n*50),v=new DataView(buf),mm=100,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+  v.setUint32(80,n,true);let o=84;
+  for(const m of ms){const g=m.geometry,p=g.attributes.position,ix=g.index?g.index.array:null,cnt=ix?ix.length:p.count,mw=m.matrixWorld;
+    for(let t=0;t<cnt;t+=3){
+      const i0=ix?ix[t]:t,i1=ix?ix[t+1]:t+1,i2=ix?ix[t+2]:t+2;
+      a.fromBufferAttribute(p,i0).applyMatrix4(mw);b.fromBufferAttribute(p,i1).applyMatrix4(mw);c.fromBufferAttribute(p,i2).applyMatrix4(mw);
+      const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,wx=c.x-a.x,wy=c.y-a.y,wz=c.z-a.z;
+      let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;
+      v.setFloat32(o,nx/l,true);v.setFloat32(o+4,-nz/l,true);v.setFloat32(o+8,ny/l,true);o+=12;
+      for(const q of [a,b,c]){v.setFloat32(o,q.x*mm,true);v.setFloat32(o+4,-q.z*mm,true);v.setFloat32(o+8,q.y*mm,true);o+=12}
+      o+=2}}
+  return new Blob([buf]);
+}
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=u=>{let c=~0;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(~c)>>>0};
+function zipOne(name,data){
+  const nm=new TextEncoder().encode(name),cr=crc(data),L=data.length;
+  const lh=new DataView(new ArrayBuffer(30));
+  [[0,0x04034b50,4],[4,20,2],[12,0x21,2],[14,cr,4],[18,L,4],[22,L,4],[26,nm.length,2]].forEach(([o,val,s])=>s===4?lh.setUint32(o,val,true):lh.setUint16(o,val,true));
+  const ch=new DataView(new ArrayBuffer(46));
+  [[0,0x02014b50,4],[4,20,2],[6,20,2],[14,0x21,2],[16,cr,4],[20,L,4],[24,L,4],[28,nm.length,2],[42,0,4]].forEach(([o,val,s])=>s===4?ch.setUint32(o,val,true):ch.setUint16(o,val,true));
+  const en=new DataView(new ArrayBuffer(22));
+  en.setUint32(0,0x06054b50,true);en.setUint16(8,1,true);en.setUint16(10,1,true);en.setUint32(12,46+nm.length,true);en.setUint32(16,30+nm.length+L,true);
+  return new Blob([lh,nm,data,ch,nm,en]);
+}
+let dl=null;
+const why={declined:'Save cancelled.',host_unavailable:'This app cannot save files. Open the artifact in your browser to save.',rate_limited:'Wait a moment and try again.'};
+const fname=()=>(st.object||'photo-3d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'photo-3d';
+async function save(name,blob){
+  if(!dl){msg('Saving is not available here.');return}
+  try{await dl.save({filename:name,data:blob});msg('Saved: '+name)}
+  catch(e){msg(why[e&&e.code]||('Not saved ('+((e&&e.code)||'error')+')'))}
+}
+$('stl').addEventListener('click',()=>{if(st.group)save(fname()+'.stl',stlBlob())});
+$('glb').addEventListener('click',()=>{
+  if(!st.group||!THREE.GLTFExporter)return;msg('Building GLB…');
+  const em=st.parts.map(p=>p.mesh?p.mesh.material.emissive.getHex():0);st.parts.forEach(p=>p.mesh&&p.mesh.material.emissive.set(0));
+  new THREE.GLTFExporter().parse(st.group,res=>{st.parts.forEach((p,i)=>p.mesh&&p.mesh.material.emissive.set(em[i]));save(fname()+'-glb.zip',zipOne(fname()+'.glb',new Uint8Array(res)))},
+    err=>msg('GLB failed: '+(err&&err.message||err)),{binary:true,onlyVisible:true});
+});
+if(window.claude&&window.claude.use){
+  window.claude.use('downloads').then(x=>{dl=x;if(x)$('dlrow').hidden=false;else msg('Saving is not available in this view. Open it on claude.ai.')}).catch(()=>{});
+  aiSetup();loadMemory();
+}else{msg('Open this on claude.ai to save files.');loadMemory()}
+
+demoLaptop();
+}
+</script>
+</body>
+</html>
