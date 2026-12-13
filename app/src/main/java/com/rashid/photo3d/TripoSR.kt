@@ -18,7 +18,7 @@ import java.nio.FloatBuffer
  */
 class TripoSR(private val ctx: Context) {
     companion object {
-        private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v1/"
+        private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v2/"
         val FILES = listOf("encoder_q8.onnx", "decoder.onnx")
         var TOTAL_BYTES = 437_573_163L
         const val RADIUS = 0.87f
@@ -31,9 +31,11 @@ class TripoSR(private val ctx: Context) {
     private val env = OrtEnvironment.getEnvironment()
     private var dec: OrtSession? = null
 
-    fun ready() = FILES.all { File(dir, "$it.ok").exists() && File(dir, it).length() > 0 }
+    fun ready() = File(dir, "v2").exists() && FILES.all { File(dir, "$it.ok").exists() && File(dir, it).length() > 0 }
 
     fun download(progress: (Long, Long) -> Unit) {
+        // models from an older version of the app are not reused
+        if (!File(dir, "v2").exists()) dir.listFiles()?.forEach { it.delete() }
         // sizes first, so the progress bar is honest
         val sizes = FILES.map { name -> if (File(dir, "$name.ok").exists()) File(dir, name).length() else headSize(BASE + name) }
         val total = sizes.sum().coerceAtLeast(1); TOTAL_BYTES = total
@@ -57,6 +59,7 @@ class TripoSR(private val ctx: Context) {
             out.delete(); part.renameTo(out); ok.writeText("ok")
             progress(done, total)
         }
+        File(dir, "v2").writeText("ok")
     }
 
     private fun open(u: String): HttpURLConnection {
@@ -77,8 +80,12 @@ class TripoSR(private val ctx: Context) {
     fun release() { dec?.close(); dec = null; System.gc() }
 
     private fun opts() = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
+        // fewer threads and no memory arena: slower by a little, but the phone keeps much more free memory and stays cooler
+        setIntraOpNumThreads(4)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        setCPUArenaAllocator(false)
+        setMemoryPatternOptimization(false)
+        setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
     }
 
     fun run(bmpIn: Bitmap, res: Int, progress: (Int, Int, String) -> Unit): Mesh {

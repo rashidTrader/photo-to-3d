@@ -156,7 +156,7 @@ details summary{min-height:44px;display:flex;align-items:center;font-weight:800;
       <h2>Full 3D with TripoSR <small>runs on this phone</small></h2>
       <div class="row">
         <button class="btn p" id="trRun" type="button" disabled>Make full 3D</button>
-        <select id="trRes" aria-label="Detail"><option value="96">Fast</option><option value="128" selected>Normal</option><option value="160">High</option></select>
+        <select id="trRes" aria-label="Detail"><option value="96" selected>Fast</option><option value="128">Normal</option><option value="160">High</option></select>
         <button class="btn" id="trDl" type="button" hidden>Download TripoSR</button>
       </div>
       <div id="trBar" class="bar" hidden><i></i></div>
@@ -645,7 +645,7 @@ async function setSource(c){
   $('obj').textContent='';$('aiOut').textContent='';$('refine').hidden=true;$('sheet').hidden=true;$('savePng').hidden=true;$('restyle').hidden=true;$('sheetOut').textContent='';
   if(window.THREE){if(st.tex)st.tex.dispose();st.tex=new THREE.CanvasTexture(c);st.tex.encoding=THREE.sRGBEncoding;st.tex.anisotropy=4}
   const me=++st.run;
-  if($('usePhoneAI').checked&&!PA.failed){
+  if($('usePhoneAI').checked&&!PA.failed&&!st.quickStart){
     setSteps('extrude');step(0);
     try{await phoneAI();if(me!==st.run)return;const r=await runPhoneAI(c);if(me!==st.run)return;st.alpha=r.alpha;st.depth=r.depth;st.cats=r.cats;st.pose=r.pose}catch(e){}
   }
@@ -1441,7 +1441,7 @@ async function trLoad(e){
   $('trOut').textContent='Done. Turn it around: TripoSR made the back and sides too.';
   step(4);paint();step(5);renderViews();
 }
-if(TR.on){trRefresh();$('aiOut').textContent='Building with Claude works on the claude.ai page; in the app, use phone AI or TripoSR.'}
+if(TR.on){trRefresh();{const last=Android.tripoLast?Android.tripoLast():'';if(last)$('trOut').textContent=`Last time TripoSR stopped while: ${last}. The phone most likely ran out of memory. This version uses much less; close other apps and start with Fast.`}$('aiOut').textContent='Building with Claude works on the claude.ai page; in the app, use phone AI or TripoSR.'}
 
 /* ---------- export ---------- */
 function stlBlob(){
@@ -1493,7 +1493,7 @@ if(window.claude&&window.claude.use){
   aiSetup();loadMemory();
 }else{msg('Open this on claude.ai to save files.');loadMemory()}
 
-demoLaptop();
+st.quickStart=true;demoLaptop();st.quickStart=false;
 }
 </script>
 </body>

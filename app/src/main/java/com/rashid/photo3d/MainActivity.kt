@@ -1,9 +1,15 @@
 package com.rashid.photo3d
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.content.ContentValues
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,6 +41,38 @@ class MainActivity : Activity() {
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private val tripo by lazy { TripoSR(this) }
     @Volatile private var busy = false
+    @Volatile private var running = false
+    @Volatile private var lastBeat = 0L
+    private val main = Handler(Looper.getMainLooper())
+
+    // messages from the TripoSR process
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val j = JSONObject(i.getStringExtra("json") ?: return)
+            lastBeat = SystemClock.elapsedRealtime()
+            val t = j.optString("type")
+            if (t == "beat") return
+            if (t == "done" || t == "error") { running = false; busy = false }
+            toJs(j)
+        }
+    }
+    // if the TripoSR process goes quiet, Android stopped it (almost always: out of memory)
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!running) return
+            if (SystemClock.elapsedRealtime() - lastBeat > 15000) {
+                running = false; busy = false
+                toJs(JSONObject().put("type", "error").put("msg", "TripoSR was stopped by the phone, most likely for lack of memory. Close other apps and try Fast."))
+                return
+            }
+            main.postDelayed(this, 3000)
+        }
+    }
+
+    private fun freeMemMb(): Long {
+        val mi = ActivityManager.MemoryInfo(); (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
+        return mi.availMem / 1_000_000
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -70,8 +108,12 @@ class MainActivity : Activity() {
                 return true
             }
         }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, IntentFilter(TripoService.ACTION), Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(receiver, IntentFilter(TripoService.ACTION))
         if (saved != null) web.restoreState(saved) else web.loadUrl("https://$HOST/assets/www/index.html")
     }
+
+    override fun onDestroy() { runCatching { unregisterReceiver(receiver) }; super.onDestroy() }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
 
@@ -158,29 +200,38 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        /** What happened last time, if TripoSR did not finish (for example the phone stopped it). */
         @JavascriptInterface
-        fun tripoRun(pngB64: String, res: Int) {
+        fun tripoLast(): String {
+            val f = File(filesDir, "tripo_last.txt")
+            val t = if (f.exists()) f.readText() else "done"
+            return if (t == "done" || running) "" else t
+        }
+
+        @JavascriptInterface
+        fun freeMemory(): Long = freeMemMb()
+
+        @JavascriptInterface
+        fun tripoRun(pngB64: String, resWanted: Int) {
             if (busy) return
-            busy = true
-            Thread {
-                try {
-                    val bytes = Base64.decode(pngB64, Base64.DEFAULT)
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    val t0 = System.currentTimeMillis()
-                    val mesh = tripo.run(bmp, res.coerceIn(64, 192)) { stage, pct, text ->
-                        toJs(JSONObject().put("type", "progress").put("stage", stage).put("pct", pct).put("text", text))
-                    }
-                    val f = File(filesDir, "mesh.bin")
-                    mesh.writeTo(f)
-                    toJs(JSONObject().put("type", "done").put("file", "/local/mesh.bin").put("nv", mesh.nv).put("nf", mesh.nf)
-                        .put("ms", System.currentTimeMillis() - t0))
-                } catch (e: OutOfMemoryError) {
-                    tripo.release()
-                    toJs(JSONObject().put("type", "error").put("msg", "Not enough memory on this phone. Close other apps or use a lower detail."))
-                } catch (e: Throwable) {
-                    toJs(JSONObject().put("type", "error").put("msg", e.message ?: e.toString()))
-                } finally { busy = false }
-            }.start()
+            val free = freeMemMb()
+            if (free < 900) {
+                toJs(JSONObject().put("type", "error").put("msg", "Only $free MB of memory is free. Close other apps (or restart the phone) and try again."))
+                return
+            }
+            // a lower grid when memory is short
+            val res = if (free < 1800) minOf(resWanted, 96) else resWanted
+            busy = true; running = true
+            try {
+                val f = File(filesDir, "tripo_in.png"); f.writeBytes(Base64.decode(pngB64, Base64.DEFAULT))
+                lastBeat = SystemClock.elapsedRealtime()
+                startService(Intent(this@MainActivity, TripoService::class.java).putExtra("png", f.path).putExtra("res", res))
+                if (res != resWanted) toJs(JSONObject().put("type", "progress").put("stage", 1).put("pct", 2).put("text", "Memory is short, so using Fast detail"))
+                main.postDelayed(watchdog, 5000)
+            } catch (e: Throwable) {
+                busy = false; running = false
+                toJs(JSONObject().put("type", "error").put("msg", e.message ?: e.toString()))
+            }
         }
     }
 }

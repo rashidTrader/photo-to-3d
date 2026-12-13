@@ -47,4 +47,4 @@ async function trLoad(e){
   $('trOut').textContent='Done. Turn it around: TripoSR made the back and sides too.';
   step(4);paint();step(5);renderViews();
 }
-if(TR.on){trRefresh();$('aiOut').textContent='Building with Claude works on the claude.ai page; in the app, use phone AI or TripoSR.'}
+if(TR.on){trRefresh();{const last=Android.tripoLast?Android.tripoLast():'';if(last)$('trOut').textContent=`Last time TripoSR stopped while: ${last}. The phone most likely ran out of memory. This version uses much less; close other apps and start with Fast.`}$('aiOut').textContent='Building with Claude works on the claude.ai page; in the app, use phone AI or TripoSR.'}

@@ -44,7 +44,7 @@ rep("""    <section class="card">
       <h2>Full 3D with TripoSR <small>runs on this phone</small></h2>
       <div class="row">
         <button class="btn p" id="trRun" type="button" disabled>Make full 3D</button>
-        <select id="trRes" aria-label="Detail"><option value="96">Fast</option><option value="128" selected>Normal</option><option value="160">High</option></select>
+        <select id="trRes" aria-label="Detail"><option value="96" selected>Fast</option><option value="128">Normal</option><option value="160">High</option></select>
         <button class="btn" id="trDl" type="button" hidden>Download TripoSR</button>
       </div>
       <div id="trBar" class="bar" hidden><i></i></div>
@@ -57,5 +57,8 @@ rep("""    <section class="card">
 
 rep("/* ---------- export ---------- */", open(os.path.join(here, "triposr_card.js")).read() + "\n/* ---------- export ---------- */")
 rep("  makeClean();drawDepth();", "  makeClean();drawDepth();if(TR.on)trRefresh();")
+# the app opens with the demo built without phone AI; the AI models load only when a photo is chosen (less memory at start)
+rep("  if($('usePhoneAI').checked&&!PA.failed){", "  if($('usePhoneAI').checked&&!PA.failed&&!st.quickStart){")
+rep("\ndemoLaptop();\n}\n</script>", "\nst.quickStart=true;demoLaptop();st.quickStart=false;\n}\n</script>")
 open(os.path.join(www, "index.html"), "w").write(s)
 print("www ready:", sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(assets) for f in fs) // 1_000_000, "MB of assets")
