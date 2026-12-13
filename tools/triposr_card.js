@@ -33,16 +33,16 @@ function trInput(){
 async function trLoad(e){
   const buf=await (await fetch(e.file+'?t='+Date.now())).arrayBuffer(),dv=new DataView(buf),nv=dv.getInt32(0,true),nf=dv.getInt32(4,true);
   const pos=new Float32Array(buf,8,nv*3),col=new Float32Array(buf,8+nv*12,nv*3),idx=new Uint32Array(buf,8+nv*24,nf*3);
-  // TripoSR's axes to ours (y up, the photo's side facing the camera): (x, y, z) -> (-y, z, -x)
+  // TripoSR's axes to ours: its z is up and its x faces the camera, so (x, y, z) -> (y, z, x)
   const p2=new Float32Array(nv*3),c2=new Float32Array(nv*3);
-  for(let i=0;i<nv;i++){p2[i*3]=-pos[i*3+1];p2[i*3+1]=pos[i*3+2];p2[i*3+2]=-pos[i*3];for(let k=0;k<3;k++)c2[i*3+k]=Math.pow(Math.min(1,Math.max(0,col[i*3+k])),2.2)}
+  for(let i=0;i<nv;i++){p2[i*3]=pos[i*3+1];p2[i*3+1]=pos[i*3+2];p2[i*3+2]=pos[i*3];for(let k=0;k<3;k++)c2[i*3+k]=Math.pow(Math.min(1,Math.max(0,col[i*3+k])),2.2)}
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(p2,3));g.setAttribute('color',new THREE.BufferAttribute(c2,3));
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({color:CLAY,roughness:0.6,side:THREE.DoubleSide}));mesh.name='triposr';
   st.kind='ai';st.object=st.cats&&st.cats[0]?st.cats[0].name.split(',')[0]:'object';$('obj').textContent=st.object;
   const r={object:st.object,parts:[]};st.recipe=r;st.orig={object:st.object,parts:[]};
-  buildFromRecipe(r,{extras:[{name:'TripoSR model',mesh,hex:'#999999',mat:'plastic',vc:true}]});
+  buildFromRecipe(r,{extras:[{name:'TripoSR model',mesh,hex:'#999999',mat:'fabric',vc:true}]});
   $('stat').textContent=`TripoSR full 3D · ${nf.toLocaleString('en-US')} triangles · made on this phone in ${Math.round(e.ms/1000)} s`;
   $('trOut').textContent='Done. Turn it around: TripoSR made the back and sides too.';
   step(4);paint();step(5);renderViews();

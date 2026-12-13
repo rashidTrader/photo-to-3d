@@ -20,7 +20,7 @@ class TripoSR(private val ctx: Context) {
     companion object {
         private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v1/"
         val FILES = listOf("encoder_q8.onnx", "decoder.onnx")
-        var TOTAL_BYTES = 520_000_000L
+        var TOTAL_BYTES = 437_573_163L
         const val RADIUS = 0.87f
         const val THRESHOLD = 25f
         private const val C = 40
