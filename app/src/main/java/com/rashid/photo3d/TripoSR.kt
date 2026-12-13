@@ -19,8 +19,8 @@ import java.nio.FloatBuffer
 class TripoSR(private val ctx: Context) {
     companion object {
         private const val BASE = "https://github.com/rashidTrader/photo-to-3d/releases/download/models-v2/"
-        val FILES = listOf("encoder_q8.onnx", "decoder.onnx")
-        var TOTAL_BYTES = 437_573_163L
+        val FILES = listOf("encoder_q8_opt.onnx", "decoder.onnx")
+        var TOTAL_BYTES = 456_255_063L
         const val RADIUS = 0.87f
         const val THRESHOLD = 25f
         private const val C = 40
@@ -31,11 +31,11 @@ class TripoSR(private val ctx: Context) {
     private val env = OrtEnvironment.getEnvironment()
     private var dec: OrtSession? = null
 
-    fun ready() = File(dir, "v2").exists() && FILES.all { File(dir, "$it.ok").exists() && File(dir, it).length() > 0 }
+    fun ready() = File(dir, "v3").exists() && FILES.all { File(dir, "$it.ok").exists() && File(dir, it).length() > 0 }
 
     fun download(progress: (Long, Long) -> Unit) {
         // models from an older version of the app are not reused
-        if (!File(dir, "v2").exists()) dir.listFiles()?.forEach { it.delete() }
+        if (!File(dir, "v3").exists()) dir.listFiles()?.forEach { it.delete() }
         // sizes first, so the progress bar is honest
         val sizes = FILES.map { name -> if (File(dir, "$name.ok").exists()) File(dir, name).length() else headSize(BASE + name) }
         val total = sizes.sum().coerceAtLeast(1); TOTAL_BYTES = total
@@ -59,7 +59,7 @@ class TripoSR(private val ctx: Context) {
             out.delete(); part.renameTo(out); ok.writeText("ok")
             progress(done, total)
         }
-        File(dir, "v2").writeText("ok")
+        File(dir, "v3").writeText("ok")
     }
 
     private fun open(u: String): HttpURLConnection {
@@ -79,10 +79,11 @@ class TripoSR(private val ctx: Context) {
 
     fun release() { dec?.close(); dec = null; System.gc() }
 
-    private fun opts() = OrtSession.SessionOptions().apply {
+    private fun opts(preOptimised: Boolean) = OrtSession.SessionOptions().apply {
         // fewer threads and no memory arena: slower by a little, but the phone keeps much more free memory and stays cooler
         setIntraOpNumThreads(4)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // the encoder was optimised once on GitHub; optimising again here would briefly need about 2.5 GB
+        setOptimizationLevel(if (preOptimised) OrtSession.SessionOptions.OptLevel.NO_OPT else OrtSession.SessionOptions.OptLevel.ALL_OPT)
         setCPUArenaAllocator(false)
         setMemoryPatternOptimization(false)
         setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
@@ -96,7 +97,7 @@ class TripoSR(private val ctx: Context) {
         val img = FloatArray(3 * 512 * 512)
         for (i in px.indices) { val c = px[i]; img[i] = ((c shr 16) and 255) / 255f; img[512 * 512 + i] = ((c shr 8) and 255) / 255f; img[2 * 512 * 512 + i] = (c and 255) / 255f }
         var planes = FloatArray(0)
-        env.createSession(File(dir, "encoder_q8.onnx").path, opts()).use { enc ->
+        env.createSession(File(dir, "encoder_q8_opt.onnx").path, opts(preOptimised = true)).use { enc ->
             progress(1, 15, "Reading the photo (the slow part)")
             OnnxTensor.createTensor(env, FloatBuffer.wrap(img), longArrayOf(1, 3, 512, 512)).use { t ->
                 enc.run(mapOf(enc.inputNames.first() to t)).use { r ->
@@ -106,7 +107,7 @@ class TripoSR(private val ctx: Context) {
             }
         }
         System.gc()
-        if (dec == null) dec = env.createSession(File(dir, "decoder.onnx").path, opts())
+        if (dec == null) dec = env.createSession(File(dir, "decoder.onnx").path, opts(preOptimised = false))
 
         // 2. density on an R^3 grid spanning -1..1 (that is -RADIUS..RADIUS in model units)
         val R = res; val dens = FloatArray(R * R * R)
