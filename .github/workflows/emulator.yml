@@ -1,0 +1,41 @@
+name: Run TripoSR on an Android emulator
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/emulator.yml"]
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Build test APKs
+        run: gradle --no-daemon -PwithX86 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb logcat -c || true
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class com.rashid.photo3d.TripoOnDeviceTest com.rashid.photo3d.test/androidx.test.runner.AndroidJUnitRunner | tee inst.txt || true
+            adb logcat -d -v time > logcat.txt || true
+            grep -E "TRIPOTEST|AndroidRuntime|FATAL|SIGSEGV|SIGILL|SIGABRT|libonnxruntime|lowmemorykiller|onnxruntime" logcat.txt | tail -150 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulator-logs, path: "inst.txt\nlogcat.txt" }
