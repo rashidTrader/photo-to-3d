@@ -3,7 +3,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths: ["tools/**", ".github/workflows/models.yml"]
+    paths: ["tools/export.py", "tools/stub/**", "tools/test/**"]
 permissions:
   contents: write
 jobs:
