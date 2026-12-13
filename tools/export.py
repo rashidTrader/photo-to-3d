@@ -17,6 +17,12 @@ def say(*a):
 
 model = TSR.from_pretrained("stabilityai/TripoSR", config_name="config.yaml", weight_name="model.ckpt")
 model.renderer.set_chunk_size(0); model.eval()
+# the ViT resizes its position grid at run time, which the ONNX tracer cannot record; the phone always sends 512x512,
+# so compute that grid once and use it as a constant
+_emb = model.image_tokenizer.model.embeddings
+with torch.no_grad():
+    _fixed = _emb.interpolate_pos_encoding(torch.zeros(1, (512 // 16) ** 2 + 1, _emb.position_embeddings.shape[-1]), 512, 512).clone()
+_emb.interpolate_pos_encoding = lambda embeddings, height, width: _fixed
 
 class Encoder(nn.Module):
     def __init__(s, m): super().__init__(); s.m = m
