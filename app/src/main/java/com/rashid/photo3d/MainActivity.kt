@@ -17,6 +17,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -62,6 +64,7 @@ class MainActivity : Activity() {
             if (!running) return
             if (SystemClock.elapsedRealtime() - lastBeat > 15000) {
                 running = false; busy = false
+                Diag.log(this@MainActivity, "TripoSR process went silent (stopped by Android)")
                 toJs(JSONObject().put("type", "error").put("msg", "TripoSR was stopped by the phone, most likely for lack of memory. Close other apps and try Fast."))
                 return
             }
@@ -77,6 +80,14 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         WebView.setWebContentsDebuggingEnabled(true)
+        Diag.log(this, "app opened")
+        makeWeb()
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, IntentFilter(TripoService.ACTION), Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(receiver, IntentFilter(TripoService.ACTION))
+        if (saved != null) web.restoreState(saved) else web.loadUrl("https://$HOST/assets/www/index.html")
+    }
+
+    private fun makeWeb() {
         web = WebView(this)
         setContentView(web)
         web.settings.apply {
@@ -91,6 +102,15 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "Android")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? = serve(req.url)
+            // The page runs in its own process. If Android stops it (usually for memory), the default is to close the
+            // whole app; instead, rebuild the page in safe mode and keep going.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Diag.log(this@MainActivity, "page process stopped (${if (detail.didCrash()) "crashed" else "killed by Android for memory"})")
+                (view.parent as? ViewGroup)?.removeView(view); view.destroy()
+                makeWeb()
+                web.loadUrl("https://$HOST/assets/www/index.html#safe")
+                return true
+            }
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 if (req.url.host == HOST) return false
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, req.url)) }
@@ -108,9 +128,6 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, IntentFilter(TripoService.ACTION), Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(receiver, IntentFilter(TripoService.ACTION))
-        if (saved != null) web.restoreState(saved) else web.loadUrl("https://$HOST/assets/www/index.html")
     }
 
     override fun onDestroy() { runCatching { unregisterReceiver(receiver) }; super.onDestroy() }
@@ -200,6 +217,15 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        @JavascriptInterface
+        fun log(msg: String) = Diag.log(this@MainActivity, msg.take(300))
+
+        @JavascriptInterface
+        fun diagText(): String = Diag.file(this@MainActivity).let { if (it.exists()) it.readText() else "" }
+
+        @JavascriptInterface
+        fun diagClear() { Diag.file(this@MainActivity).delete() }
+
         /** What happened last time, if TripoSR did not finish (for example the phone stopped it). */
         @JavascriptInterface
         fun tripoLast(): String {
@@ -222,6 +248,7 @@ class MainActivity : Activity() {
             // a lower grid when memory is short
             val res = if (free < 1800) minOf(resWanted, 96) else resWanted
             busy = true; running = true
+            Diag.log(this@MainActivity, "TripoSR start, detail $res")
             try {
                 val f = File(filesDir, "tripo_in.png"); f.writeBytes(Base64.decode(pngB64, Base64.DEFAULT))
                 lastBeat = SystemClock.elapsedRealtime()

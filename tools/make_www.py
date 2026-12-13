@@ -38,6 +38,20 @@ if(window.Android&&!window.claude){window.claude={use:async n=>{
 {
 const $=id=>""")
 
+# diagnostics card at the top of the first column, and a link to it at the bottom of the page
+rep("""  <div class="col">
+    <section class="card">
+      <h2>1. Photo</h2>""", """  <div class="col">
+    <section class="card" id="diag" hidden style="border-color:var(--acc)">
+      <h2>What happened last time <small>screenshot this for Claude</small></h2>
+      <pre id="diagTxt" style="white-space:pre-wrap;font-size:12px;line-height:1.35;max-height:320px;overflow:auto;margin:0"></pre>
+      <div class="row" style="margin-top:8px"><button class="btn" id="diagClear" type="button">Clear</button></div>
+    </section>
+    <section class="card">
+      <h2>1. Photo</h2>""")
+rep("""      <h2>What runs where</h2>""", """      <h2>What runs where <button class="btn" id="diagShow" type="button" style="margin-left:auto;min-height:36px;padding:4px 10px;font-size:14px">Show log</button></h2>""")
+rep("  try{MP.pose=await po('GPU')}catch{MP.pose=await po('CPU')}", "  MP.pose=await po('CPU')")
+
 # 3. the TripoSR card, under the Claude card
 rep("""    <section class="card">
       <h2>3. Showcase image</h2>""", """    <section class="card" id="trCard" hidden>
@@ -55,7 +69,7 @@ rep("""    <section class="card">
     <section class="card">
       <h2>3. Showcase image</h2>""")
 
-rep("/* ---------- export ---------- */", open(os.path.join(here, "triposr_card.js")).read() + "\n/* ---------- export ---------- */")
+rep("/* ---------- export ---------- */", open(os.path.join(here, "triposr_card.js")).read() + "\n" + open(os.path.join(here, "diag_card.js")).read() + "\n/* ---------- export ---------- */")
 rep("  makeClean();drawDepth();", "  makeClean();drawDepth();if(TR.on)trRefresh();")
 # the app opens with the demo built without phone AI; the AI models load only when a photo is chosen (less memory at start)
 rep("  if($('usePhoneAI').checked&&!PA.failed){", "  if($('usePhoneAI').checked&&!PA.failed&&!st.quickStart){")

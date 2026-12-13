@@ -32,18 +32,18 @@ class TripoService : Service() {
                 val bmp = BitmapFactory.decodeFile(png) ?: throw IllegalStateException("Could not read the photo")
                 val t0 = System.currentTimeMillis()
                 val mesh = TripoSR(this).run(bmp, res) { stage, pct, text ->
-                    last.writeText(text)
+                    last.writeText(text); Diag.log(this, "TripoSR: $text")
                     send(JSONObject().put("type", "progress").put("stage", stage).put("pct", pct).put("text", text))
                 }
                 mesh.writeTo(File(filesDir, "mesh.bin"))
-                last.writeText("done")
+                last.writeText("done"); Diag.log(this, "TripoSR finished, ${mesh.nf} triangles")
                 send(JSONObject().put("type", "done").put("file", "/local/mesh.bin").put("nv", mesh.nv).put("nf", mesh.nf)
                     .put("ms", System.currentTimeMillis() - t0))
             } catch (e: OutOfMemoryError) {
                 last.writeText("done")
                 send(JSONObject().put("type", "error").put("msg", "Not enough memory. Close other apps and try Fast."))
             } catch (e: Throwable) {
-                last.writeText("done")
+                last.writeText("done"); Diag.log(this, "TripoSR error: $e")
                 send(JSONObject().put("type", "error").put("msg", e.message ?: e.toString()))
             } finally {
                 beat.interrupt()
