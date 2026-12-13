@@ -1,0 +1,38 @@
+name: Prepare TripoSR models
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["tools/**", ".github/workflows/models.yml"]
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - name: Get TripoSR code
+        run: git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR tools/TripoSR
+      - name: Install
+        run: |
+          pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+          pip install "numpy<2" omegaconf==2.3.0 einops==0.7.0 transformers==4.35.0 trimesh==4.0.5 "huggingface-hub<0.27" onnx==1.16.1 onnxruntime==1.18.1 scikit-image pillow "rembg[cpu]==2.0.59"
+      - name: Export and check
+        run: python tools/export.py
+      - name: Publish models as release files
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd tools/out
+          gh release view models-v1 >/dev/null 2>&1 || gh release create models-v1 --title "TripoSR models for the phone" --notes "Encoder (8-bit and full) and decoder for TripoSR, exported for ONNX Runtime."
+          gh release upload models-v1 encoder_q8.onnx decoder.onnx --clobber
+          gh release upload models-v1 encoder.onnx --clobber || echo "full encoder not uploaded"
+      - name: Save the check results
+        if: always()
+        run: |
+          mkdir /tmp/res && cp tools/out/*.png tools/out/report.* /tmp/res/ 2>/dev/null || true
+          cd /tmp/res && git init -q && git checkout -q -b ci-results && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Model check $(date -u +%F_%T)" || exit 0
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-results
