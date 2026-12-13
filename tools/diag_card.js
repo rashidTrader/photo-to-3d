@@ -15,6 +15,7 @@ if(window.Android&&Android.log){
   if(lines.length&&(bad||/#safe/.test(location.hash))){
     $('diag').hidden=false;$('diagTxt').textContent=lines.slice(-40).join('\n');
   }
+  $('diagCopy').addEventListener('click',()=>{const ok=Android.diagCopy&&Android.diagCopy();$('diagCopy').textContent=ok?'Copied ✓':'Copy failed: take a screenshot'});
   $('diagClear').addEventListener('click',()=>{Android.diagClear();$('diag').hidden=true});
   $('diagShow').addEventListener('click',()=>{$('diag').hidden=false;$('diagTxt').textContent=(Android.diagText()||'(empty)').split('\n').slice(-60).join('\n')});
   if(/#safe/.test(location.hash)){$('usePhoneAI').checked=false;$('phoneOut').textContent='The page was restarted because the phone ran short of memory. Phone AI is off for now; tick it to try again.'}

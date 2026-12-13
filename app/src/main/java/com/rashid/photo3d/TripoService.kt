@@ -27,6 +27,8 @@ class TripoService : Service() {
             val beat = Thread {
                 try { while (true) { send(JSONObject().put("type", "beat")); Thread.sleep(2000) } } catch (_: InterruptedException) {}
             }.apply { isDaemon = true; start() }
+            // low priority: the phone and the app stay responsive; ONNX Runtime's threads inherit this
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             try {
                 last.writeText("started")
                 val bmp = BitmapFactory.decodeFile(png) ?: throw IllegalStateException("Could not read the photo")

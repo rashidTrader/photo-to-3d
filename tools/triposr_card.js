@@ -9,6 +9,7 @@ function trRefresh(){
 }
 const trBar=p=>{$('trBar').hidden=p==null;if(p!=null)$('trBar').firstElementChild.style.width=Math.round(p)+'%'};
 window.__tripo=async e=>{
+  if(e.type==='error'||e.type==='done')window.__pause3d=false;
   if(e.type==='download'){trBar(e.got/e.total*100);$('trOut').textContent=`Downloading TripoSR… ${(e.got/1e6).toFixed(0)} of ${(e.total/1e6).toFixed(0)} MB. Keep the app open.`}
   else if(e.type==='downloaded'){trBar(null);$('trOut').textContent='TripoSR is ready on this phone.';trRefresh()}
   else if(e.type==='progress'){trBar(e.pct);$('trOut').textContent=e.text+'…';step(Math.min(4,e.stage))}
@@ -20,7 +21,7 @@ $('trRun').addEventListener('click',()=>{
   if(!st.cutout){$('trOut').textContent='Choose a photo first.';return}
   st.run++;setSteps('tripo');step(0);trBar(1);
   $('trRun').disabled=true;$('trOut').textContent='Starting… this takes about a minute on a mid-range phone.';
-  st.trProj=trProjection();
+  st.trProj=trProjection();window.__pause3d=true;
   Android.tripoRun(trInput().split(',')[1],+$('trRes').value);
 });
 // TripoSR wants the object centred on grey, filling 85% of a 512 x 512 square

@@ -91,8 +91,8 @@ class TripoSR(private val ctx: Context) {
     fun release() { dec?.close(); dec = null; System.gc() }
 
     private fun opts() = OrtSession.SessionOptions().apply {
-        // no memory arena: a little slower, but memory goes back to the phone as soon as a piece is done
-        setIntraOpNumThreads(4)
+        // two threads (the two fast cores of most phones) and no memory arena: slower, but the phone stays responsive and cool
+        setIntraOpNumThreads(2)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.EXTENDED_OPT)
         setCPUArenaAllocator(false)
         setMemoryPatternOptimization(false)

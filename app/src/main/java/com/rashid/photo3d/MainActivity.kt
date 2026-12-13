@@ -80,7 +80,7 @@ class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         WebView.setWebContentsDebuggingEnabled(true)
-        Diag.log(this, "app opened")
+        Diag.log(this, "app opened (build ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.SUPPORTED_ABIS.firstOrNull()}, RAM ${(getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).let { am -> android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem shr 20 }} MB)")
         makeWeb()
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, IntentFilter(TripoService.ACTION), Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(receiver, IntentFilter(TripoService.ACTION))
@@ -225,6 +225,14 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun diagClear() { Diag.file(this@MainActivity).delete() }
+
+        /** Put the whole log on the clipboard, so it can be pasted into a chat. */
+        @JavascriptInterface
+        fun diagCopy(): Boolean = runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Photo to 3D log", Diag.file(this@MainActivity).readText().takeLast(20000)))
+            true
+        }.getOrDefault(false)
 
         /** What happened last time, if TripoSR did not finish (for example the phone stopped it). */
         @JavascriptInterface

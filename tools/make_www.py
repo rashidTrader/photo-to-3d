@@ -43,9 +43,9 @@ rep("""  <div class="col">
     <section class="card">
       <h2>1. Photo</h2>""", """  <div class="col">
     <section class="card" id="diag" hidden style="border-color:var(--acc)">
-      <h2>What happened last time <small>screenshot this for Claude</small></h2>
+      <h2>What happened last time <small>tap Copy log and paste it to Claude</small></h2>
       <pre id="diagTxt" style="white-space:pre-wrap;font-size:12px;line-height:1.35;max-height:320px;overflow:auto;margin:0"></pre>
-      <div class="row" style="margin-top:8px"><button class="btn" id="diagClear" type="button">Clear</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="diagCopy" type="button">Copy log</button><button class="btn" id="diagClear" type="button">Clear</button></div>
     </section>
     <section class="card">
       <h2>1. Photo</h2>""")
