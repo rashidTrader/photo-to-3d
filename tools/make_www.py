@@ -49,6 +49,8 @@ rep("""  <div class="col">
     </section>
     <section class="card">
       <h2>1. Photo</h2>""")
+# lighter 3D detail on the phone (160 with 80,000 triangles froze a Vivo T1)
+rep('''<input type="range" id="res" min="80" max="240" step="10" value="160">''', '''<input type="range" id="res" min="80" max="160" step="10" value="120">''')
 rep("""      <h2>What runs where</h2>""", """      <h2>What runs where <button class="btn" id="diagShow" type="button" style="margin-left:auto;min-height:36px;padding:4px 10px;font-size:14px">Show log</button></h2>""")
 rep("  try{MP.pose=await po('GPU')}catch{MP.pose=await po('CPU')}", "  MP.pose=await po('CPU')")
 

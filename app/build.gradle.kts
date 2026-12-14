@@ -15,8 +15,17 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") + (if (project.hasProperty("withX86")) listOf("x86_64") else listOf()) }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // one fixed key for every build, so a new APK installs as an update over the old one
+    // (GitHub made a new key each build before, and Android refused those updates)
+    signingConfigs {
+        // the key comes from a private GitHub secret at build time and is never stored in the repo
+        create("fixed") {
+            storeFile = file("photo3d.keystore"); storePassword = System.getenv("KEY_PASS") ?: ""
+            keyAlias = "photo3d"; keyPassword = System.getenv("KEY_PASS") ?: ""
+        }
+    }
     buildTypes {
-        getByName("debug") { isMinifyEnabled = false }
+        getByName("debug") { isMinifyEnabled = false; if (file("photo3d.keystore").exists()) signingConfig = signingConfigs.getByName("fixed") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
