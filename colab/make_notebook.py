@@ -49,7 +49,8 @@ if not os.path.exists('/content/Hunyuan3D-2'):
     sh('git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2 /content/Hunyuan3D-2')
 os.chdir('/content/Hunyuan3D-2')
 if not os.path.exists('/content/.hy3d_installed'):
-    sh('pip install -q ninja pybind11 einops omegaconf trimesh pymeshlab pygltflib xatlas rembg onnxruntime accelerate diffusers transformers opencv-python sentencepiece sacremoses')
+    # versions Hunyuan3D-2 was built for (the newest transformers renamed parts of its image encoder)
+    sh('pip install -q ninja pybind11 einops omegaconf trimesh pymeshlab pygltflib xatlas rembg onnxruntime accelerate "diffusers==0.31.0" "transformers==4.46.3" "huggingface_hub<0.26" opencv-python sentencepiece sacremoses psutil')
     sh('pip install -q --no-deps -e .')
     if TEXTURE:
         cc = torch.cuda.get_device_capability(0)
