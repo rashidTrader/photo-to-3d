@@ -9,7 +9,7 @@ bad = [n for part in (p.model, p.vae, p.conditioner) for n, t in part.state_dict
 print("RESULT non-finite tensors:", len(bad), bad[:5])
 # compare with the file
 import safetensors.torch, glob, os
-f = glob.glob(os.path.expanduser('~/.cache/hy3dgen/tencent/Hunyuan3D-2mini/hunyuan3d-dit-v2-mini-turbo/model.fp16.safetensors'))[0]
+f = [x for x in glob.glob(os.path.expanduser('~/.cache/**/model.fp16.safetensors'), recursive=True) if 'dit-v2-mini-turbo' in x][0]
 ck = safetensors.torch.load_file(f); diff = 0; missing = 0
 for name, part in (('model', p.model), ('vae', p.vae), ('conditioner', p.conditioner)):
     sd = part.state_dict()

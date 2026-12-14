@@ -28,5 +28,12 @@ def fast_half_init():
 def load_shape(device='cuda'):
     from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
     with fast_half_init():
-        return Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo',
-                                                                use_safetensors=True, variant='fp16', device=device, dtype=torch.float16)
+        p = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo',
+                                                             use_safetensors=True, variant='fp16', device=device, dtype=torch.float16)
+    # a few training-only weights (the VAE's encoder) are not in the file: give them zeros instead of leftover memory
+    with torch.no_grad():
+        for part in (p.model, p.vae, p.conditioner):
+            for t in list(part.parameters()) + list(part.buffers()):
+                if t.is_floating_point() and not torch.isfinite(t).all():
+                    t.zero_()
+    return p
