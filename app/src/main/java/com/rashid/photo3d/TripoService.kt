@@ -1,6 +1,11 @@
 package com.rashid.photo3d
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.IBinder
@@ -23,6 +28,15 @@ class TripoService : Service() {
         val png = intent?.getStringExtra("png") ?: return START_NOT_STICKY
         val res = intent.getIntExtra("res", 96)
         val last = File(filesDir, "tripo_last.txt")
+        // a foreground service with a notification: phones like Vivo do not stop it for using a lot of CPU
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("tripo", "Making 3D", NotificationManager.IMPORTANCE_LOW))
+            val n = Notification.Builder(this, "tripo").setSmallIcon(R.drawable.ic_app)
+                .setContentTitle("Making your 3D model").setContentText("TripoSR is working…").setOngoing(true).build()
+            if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
+            Diag.log(this, "TripoSR foreground service on")
+        }.onFailure { Diag.log(this, "foreground service refused: $it") }
         Thread {
             val beat = Thread {
                 try { while (true) { send(JSONObject().put("type", "beat")); Thread.sleep(2000) } } catch (_: InterruptedException) {}

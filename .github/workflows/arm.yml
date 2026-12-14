@@ -1,0 +1,22 @@
+name: Run the TripoSR pieces on an ARM processor
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: [".github/workflows/arm.yml", "tools/check_parts.py"]
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: lscpu | head -25; grep -m1 Features /proc/cpuinfo
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - run: pip install onnxruntime==1.19.2 "numpy<2" onnx==1.16.1
+      - name: Download the pieces
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir parts && cd parts && gh release download models-v3 -p 'p*.onnx' -p parts.json -p decoder.onnx
+          cd .. && gh release download models-v2 -p encoder_q8.onnx
+      - name: Pieces on ARM (2 threads, like the phone) and compare with the whole encoder
+        run: sed -i 's/intra_op_num_threads = 4/intra_op_num_threads = 2/' tools/check_parts.py && python tools/check_parts.py encoder_q8.onnx parts
