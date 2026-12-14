@@ -76,7 +76,17 @@ if SAVE_TO_DRIVE:
     drive.mount('/content/drive'); DRIVE = '/content/drive/MyDrive/Photo to 3D'; os.makedirs(DRIVE, exist_ok=True)
 
 print('आकार वाला model लोड हो रहा है (0.6B)…')
-shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo', use_safetensors=False, device='cuda')
+# Hunyuan3D first builds the model in full precision (~7.6 GB) and then reads the 3.8 GB file on top: more than free
+# Colab's ~12 GB of RAM. Building it straight in half precision needs about half, and it runs in half precision anyway.
+torch.set_default_dtype(torch.float16)
+try:
+    shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo',
+                                                             use_safetensors=True, variant='fp16', device='cuda', dtype=torch.float16)
+finally:
+    torch.set_default_dtype(torch.float32)
+gc.collect(); torch.cuda.empty_cache()
+import psutil
+print(f'RAM इस्तेमाल: {psutil.virtual_memory().used/1e9:.1f} GB / {psutil.virtual_memory().total/1e9:.1f} GB, GPU: {torch.cuda.memory_allocated()/1e9:.1f} GB')
 try:
     shape.enable_flashvdm(topk_mode='merge')
 except Exception as e:
@@ -155,6 +165,7 @@ print('✅ तैयार। अब नीचे फ़ोटो या लि�
 
 code("""
 #@title 📸 फ़ोटो से 3D — ▶ दबाएँ और फ़ोटो चुनें (एक साथ कई भी चुन सकते हैं)
+if 'make3d' not in globals(): raise SystemExit('⚠️ पहले ऊपर ☰ → Runtime → Run all चलाएँ (या cell 3️⃣ तक सब चलाएँ), फिर यह cell।')
 from google.colab import files
 up = files.upload()
 for fname, data in up.items():
@@ -168,6 +179,7 @@ for fname, data in up.items():
 
 code("""
 #@title ✍️ लिखकर 3D — हिंदी या English में लिखें; कई चीज़ें हों तो | से अलग करें
+if 'make3d' not in globals(): raise SystemExit('⚠️ पहले ऊपर ☰ → Runtime → Run all चलाएँ (या cell 3️⃣ तक सब चलाएँ), फिर यह cell।')
 PROMPTS = "लाल लकड़ी की कुर्सी | पीतल का पुराना लैंप | cute cartoon dragon toy" #@param {type:"string"}
 EACH = 1 #@param {type:"slider", min:1, max:10, step:1}
 # EACH = हर चीज़ के कितने अलग-अलग मॉडल बनें (हर बार थोड़ा अलग)

@@ -1,0 +1,22 @@
+name: Check the Colab notebook's model loading (RAM)
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["colab/test/**", ".github/workflows/colab-test.yml"]
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers diffusers omegaconf einops trimesh pymeshlab opencv-python-headless accelerate huggingface_hub safetensors scikit-image
+          git clone -q --depth 1 https://github.com/Tencent/Hunyuan3D-2
+          df -h . | tail -1; free -g | head -2
+      - name: Half precision (the fix)
+        run: python colab/test/load_test.py half
+      - name: Original way, for comparison
+        run: python colab/test/load_test.py full || true
