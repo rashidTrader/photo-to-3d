@@ -48,7 +48,7 @@ def sh(c):
 if not os.path.exists('/content/Hunyuan3D-2'):
     sh('git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2 /content/Hunyuan3D-2')
 os.chdir('/content/Hunyuan3D-2')
-if not os.path.exists('/content/.hy3d_installed'):
+if not os.path.exists('/content/.hy3d_installed_v2'):
     # versions Hunyuan3D-2 was built for (the newest transformers renamed parts of its image encoder)
     sh('pip install -q ninja pybind11 einops omegaconf trimesh pymeshlab pygltflib xatlas rembg onnxruntime accelerate "diffusers==0.31.0" "transformers==4.46.3" "huggingface_hub<0.26" opencv-python sentencepiece sacremoses psutil')
     sh('pip install -q --no-deps -e .')
@@ -57,7 +57,7 @@ if not os.path.exists('/content/.hy3d_installed'):
         os.environ['TORCH_CUDA_ARCH_LIST'] = f'{cc[0]}.{cc[1]}'   # build only for this GPU: much faster
         sh('cd hy3dgen/texgen/custom_rasterizer && pip install -q --no-build-isolation .')
         sh('cd hy3dgen/texgen/differentiable_renderer && python setup.py build_ext --inplace')
-    open('/content/.hy3d_installed', 'w').write('ok')
+    open('/content/.hy3d_installed_v2', 'w').write('ok')
 print('✅ Install पूरा')
 """)
 
@@ -65,7 +65,9 @@ code("""
 #@title 3️⃣ Models लोड करें और 3D बनाने वाला हिस्सा तैयार करें
 import os, sys, gc, time, re, random, base64, traceback
 sys.path.insert(0, '/content/Hunyuan3D-2'); os.chdir('/content/Hunyuan3D-2')
-import torch
+import torch, transformers
+if transformers.__version__ != '4.46.3':
+    raise SystemExit('⚠️ पुराना session चल रहा है। ☰ → Runtime → Disconnect and delete runtime दबाएँ, फिर ☰ → Runtime → Run all।')
 from PIL import Image
 from IPython.display import display, HTML
 from hy3dgen.rembg import BackgroundRemover

@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
+        with: { python-version: "3.13" }
       - run: |
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<0.26" omegaconf einops trimesh pymeshlab opencv-python-headless accelerate huggingface_hub safetensors scikit-image
