@@ -79,14 +79,11 @@ if SAVE_TO_DRIVE:
     drive.mount('/content/drive'); DRIVE = '/content/drive/MyDrive/Photo to 3D'; os.makedirs(DRIVE, exist_ok=True)
 
 print('आकार वाला model लोड हो रहा है (0.6B)…')
-# Hunyuan3D first builds the model in full precision (~7.6 GB) and then reads the 3.8 GB file on top: more than free
-# Colab's ~12 GB of RAM. Building it straight in half precision needs about half, and it runs in half precision anyway.
-torch.set_default_dtype(torch.float16)
-try:
-    shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo',
-                                                             use_safetensors=True, variant='fp16', device='cuda', dtype=torch.float16)
-finally:
-    torch.set_default_dtype(torch.float32)
+# fast, low-RAM loader (half precision, no random start values): free Colab has only ~12.7 GB of RAM
+import urllib.request
+urllib.request.urlretrieve('https://raw.githubusercontent.com/rashidTrader/photo-to-3d/main/colab/hy_load.py', '/content/hy_load.py')
+sys.path.insert(0, '/content'); import hy_load
+shape = hy_load.load_shape('cuda')
 gc.collect(); torch.cuda.empty_cache()
 import psutil
 print(f'RAM इस्तेमाल: {psutil.virtual_memory().used/1e9:.1f} GB / {psutil.virtual_memory().total/1e9:.1f} GB, GPU: {torch.cuda.memory_allocated()/1e9:.1f} GB')

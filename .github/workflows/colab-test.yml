@@ -3,7 +3,7 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
-    paths: ["colab/test/**", ".github/workflows/colab-test.yml"]
+    paths: ["colab/test/**", "colab/hy_load.py", ".github/workflows/colab-test.yml"]
 jobs:
   load:
     runs-on: ubuntu-latest
@@ -16,7 +16,5 @@ jobs:
           pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<0.26" omegaconf einops trimesh pymeshlab opencv-python-headless accelerate huggingface_hub safetensors scikit-image
           git clone -q --depth 1 https://github.com/Tencent/Hunyuan3D-2
           df -h . | tail -1; free -g | head -2
-      - name: Half precision (the fix)
-        run: python colab/test/load_test.py half
-      - name: Original way, for comparison
-        run: python colab/test/load_test.py full || true
+      - name: Load like the notebook
+        run: python colab/test/load_test.py
