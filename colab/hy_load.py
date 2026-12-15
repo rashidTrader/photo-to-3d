@@ -121,3 +121,21 @@ def paint_from_photo(mesh, img_rgba, size=1024):
     tex = trimesh.visual.TextureVisuals(uv=uv, image=Image.fromarray(T))
     out = trimesh.Trimesh(vertices=V2, faces=idx, visual=tex, process=False)
     return out, float(iou), float(seen.mean())
+
+
+def clean_mesh(mesh, max_faces=40000):
+    """Tidy a raw shape without pymeshlab (its newest version cannot read files on Colab's Python 3.13):
+    drop small floating bits, broken faces, and reduce to max_faces triangles."""
+    import trimesh
+    mesh = trimesh.Trimesh(mesh.vertices, mesh.faces, process=True)
+    mesh.update_faces(mesh.nondegenerate_faces()); mesh.remove_unreferenced_vertices()
+    parts = mesh.split(only_watertight=False)
+    if len(parts) > 1:
+        big = max(p.area for p in parts)
+        mesh = trimesh.util.concatenate([p for p in parts if p.area >= 0.02 * big])
+    if len(mesh.faces) > max_faces:
+        import fast_simplification
+        v, f = fast_simplification.simplify(np.asarray(mesh.vertices, np.float32), np.asarray(mesh.faces, np.int32),
+                                            target_reduction=1 - max_faces / len(mesh.faces))
+        mesh = trimesh.Trimesh(v, f, process=True)
+    return mesh

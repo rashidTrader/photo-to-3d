@@ -16,7 +16,7 @@ md("""
 
 हर मॉडल `/content/outputs` में GLB बनकर सेव होता है और अपने-आप डाउनलोड भी होता है। आख़िरी cell सब को एक zip में देता है।
 
-Models: Tencent Hunyuan3D-2mini (आकार) और Hunyuan3D-2 Paint (रंग) — Tencent Hunyuan Non-Commercial License, निजी इस्तेमाल के लिए। लिखे हुए से फ़ोटो: SDXL-Turbo (Stability AI, non-commercial)।
+Models: Tencent Hunyuan3D-2mini (आकार); रंग आपकी फ़ोटो से — Tencent Hunyuan Non-Commercial License, निजी इस्तेमाल के लिए। लिखे हुए से फ़ोटो: SD-Turbo (Stability AI, non-commercial)।
 """)
 
 code("""
@@ -25,7 +25,7 @@ TEXTURE = True  #@param {type:"boolean"}
 QUALITY = "Fast" #@param ["Fast", "High"]
 AUTO_DOWNLOAD = True #@param {type:"boolean"}
 SAVE_TO_DRIVE = False #@param {type:"boolean"}
-# TEXTURE: रंगीन मॉडल। 'Session crashed' आए तो False करके Run all करें (सिर्फ़ सफ़ेद आकार बनेगा)।
+# TEXTURE: आपकी फ़ोटो से रंग (सामने फ़ोटो, पीछे-साइड मिलते रंग)। False = सिर्फ़ सफ़ेद आकार।
 # QUALITY: Fast = तेज़ (हर मॉडल ~1 मिनट), High = ज़्यादा बारीक आकार (धीमा)।
 # SAVE_TO_DRIVE: मॉडल आपकी Google Drive के 'Photo to 3D' फ़ोल्डर में भी सेव हों।
 """)
@@ -48,22 +48,18 @@ def sh(c):
 if not os.path.exists('/content/Hunyuan3D-2'):
     sh('git clone --depth 1 https://github.com/Tencent/Hunyuan3D-2 /content/Hunyuan3D-2')
 os.chdir('/content/Hunyuan3D-2')
-if not os.path.exists('/content/.hy3d_installed_v2'):
+if not os.path.exists('/content/.hy3d_installed_v3'):
     # versions Hunyuan3D-2 was built for (the newest transformers renamed parts of its image encoder)
-    sh('pip install -q ninja pybind11 einops omegaconf trimesh pymeshlab pygltflib xatlas rembg onnxruntime accelerate "diffusers==0.31.0" "transformers==4.46.3" "huggingface_hub<0.26" opencv-python sentencepiece sacremoses psutil')
+    sh('pip install -q ninja pybind11 einops omegaconf trimesh pymeshlab pygltflib xatlas rembg onnxruntime accelerate "diffusers==0.31.0" "transformers==4.46.3" "huggingface_hub<0.26" opencv-python sentencepiece sacremoses psutil scipy hf_transfer fast-simplification')
     sh('pip install -q --no-deps -e .')
-    if TEXTURE:
-        cc = torch.cuda.get_device_capability(0)
-        os.environ['TORCH_CUDA_ARCH_LIST'] = f'{cc[0]}.{cc[1]}'   # build only for this GPU: much faster
-        sh('cd hy3dgen/texgen/custom_rasterizer && pip install -q --no-build-isolation .')
-        sh('cd hy3dgen/texgen/differentiable_renderer && python setup.py build_ext --inplace')
-    open('/content/.hy3d_installed_v2', 'w').write('ok')
+    open('/content/.hy3d_installed_v3', 'w').write('ok')
 print('✅ Install पूरा')
 """)
 
 code("""
 #@title 3️⃣ Models लोड करें और 3D बनाने वाला हिस्सा तैयार करें
-import os, sys, gc, time, re, random, base64, traceback
+import os, sys, gc, time, re, random, base64, traceback, ctypes
+os.environ['HF_HUB_ENABLE_HF_TRANSFER'] = '1'   # many connections at once: much faster model downloads
 sys.path.insert(0, '/content/Hunyuan3D-2'); os.chdir('/content/Hunyuan3D-2')
 import torch, transformers
 if transformers.__version__ != '4.46.3':
@@ -71,7 +67,7 @@ if transformers.__version__ != '4.46.3':
 from PIL import Image
 from IPython.display import display, HTML
 from hy3dgen.rembg import BackgroundRemover
-from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline, FaceReducer, FloaterRemover, DegenerateFaceRemover
+from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
 
 OUT = '/content/outputs'; os.makedirs(OUT, exist_ok=True)
 if SAVE_TO_DRIVE:
@@ -85,6 +81,7 @@ urllib.request.urlretrieve('https://raw.githubusercontent.com/rashidTrader/photo
 sys.path.insert(0, '/content'); import hy_load
 shape = hy_load.load_shape('cuda')
 gc.collect(); torch.cuda.empty_cache()
+ctypes.CDLL('libc.so.6').malloc_trim(0)   # give the loading memory back to the system
 import psutil
 print(f'RAM इस्तेमाल: {psutil.virtual_memory().used/1e9:.1f} GB / {psutil.virtual_memory().total/1e9:.1f} GB, GPU: {torch.cuda.memory_allocated()/1e9:.1f} GB')
 try:
@@ -92,25 +89,13 @@ try:
 except Exception as e:
     print('FlashVDM बंद:', e)
 rembg = BackgroundRemover()
-floater, degen, reducer = FloaterRemover(), DegenerateFaceRemover(), FaceReducer()
 tex = None
 
 def free():
     gc.collect(); torch.cuda.empty_cache()
 
-def load_tex():
-    # the colour model is loaded on first use; it moves parts to the GPU only while they work (T4 has 15 GB)
-    global tex
-    if tex is None and TEXTURE:
-        print('रंग वाला model लोड हो रहा है…')
-        from hy3dgen.texgen import Hunyuan3DPaintPipeline
-        tex = Hunyuan3DPaintPipeline.from_pretrained('tencent/Hunyuan3D-2', subfolder='hunyuan3d-paint-v2-0-turbo')
-        tex.enable_model_cpu_offload()
-    return tex
-
 def unload_tex():
-    global tex
-    tex = None; free()
+    free()
 
 def prepare(img):
     # background off, object centred on a square with some margin (what Hunyuan3D expects)
@@ -140,16 +125,15 @@ def make3d(img, name, seed=None):
     with torch.no_grad():
         mesh = shape(image=im, num_inference_steps=5, octree_resolution=256 if QUALITY == 'Fast' else 380,
                      num_chunks=20000, generator=torch.manual_seed(seed), output_type='trimesh')[0]
-    mesh = reducer(degen(floater(mesh)), max_facenum=40000 if QUALITY == 'Fast' else 80000)
+    mesh = hy_load.clean_mesh(mesh, 40000 if QUALITY == 'Fast' else 80000)   # (Hunyuan's own clean-up needs pymeshlab, broken on Python 3.13)
     free(); coloured = False
     if TEXTURE:
         try:
-            mesh = load_tex()(mesh, image=im); coloured = True
-        except torch.cuda.OutOfMemoryError:
-            print('⚠️ रंग के लिए GPU memory कम पड़ी — इस मॉडल का सिर्फ़ आकार सेव हो रहा है'); unload_tex()
+            # colour from your photo (Hunyuan's own colour model needs ~18 GB of downloads and more RAM than free Colab has)
+            mesh, fit, part = hy_load.paint_from_photo(mesh, im); coloured = True
+            if fit < 0.6: print(f'⚠️ फ़ोटो और आकार कम मेल खाते हैं ({fit:.0%}) — रंग थोड़ा हटकर लग सकता है')
         except Exception as e:
             print('⚠️ रंग नहीं चढ़ सका:', str(e)[:200])
-        free()
     path = f'{OUT}/{name}.glb'; mesh.export(path)
     if SAVE_TO_DRIVE:
         import shutil; shutil.copy(path, DRIVE)
@@ -206,7 +190,8 @@ for a, b in zip(items, english):
 # 1) all pictures first (picture model on the GPU), then free it, then 3D for each
 unload_tex()
 from diffusers import AutoPipelineForText2Image
-t2i = AutoPipelineForText2Image.from_pretrained('stabilityai/sdxl-turbo', torch_dtype=torch.float16, variant='fp16').to('cuda')
+# SD-Turbo: small (~2.6 GB) and fast; enough for one clear object on a plain background
+t2i = AutoPipelineForText2Image.from_pretrained('stabilityai/sd-turbo', torch_dtype=torch.float16, variant='fp16').to('cuda')
 jobs = []
 for orig, en in zip(items, english):
     for k in range(EACH):
@@ -235,7 +220,7 @@ print(len([f for f in os.listdir(OUT) if f.endswith('.glb')]), 'मॉडल'); 
 
 md("""
 ### दिक्कत आए तो
-- **Session crashed / RAM** → सेटिंग में `TEXTURE` हटाएँ, फिर **Runtime → Restart session → Run all**।
+- **Session crashed / RAM** → **☰ → Runtime → Disconnect and delete runtime**, फिर **Run all**।
 - **CUDA out of memory** → `QUALITY = Fast` रखें।
 - **"GPU नहीं मिला" / "cannot connect to GPU"** → मुफ़्त GPU अभी खाली नहीं है; कुछ देर बाद फिर कोशिश करें।
 - Session ~90 मिनट खाली रहने पर बंद हो जाता है — फिर **Run all** (दूसरी बार install जल्दी होता है अगर उसी session में हों; नया session हो तो फिर 10–15 मिनट)।

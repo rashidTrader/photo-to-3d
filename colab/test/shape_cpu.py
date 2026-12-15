@@ -19,8 +19,9 @@ t1 = time.time()
 with torch.no_grad():
     mesh = pipe(image=im, num_inference_steps=5, octree_resolution=160, num_chunks=4000, generator=torch.manual_seed(0), output_type='trimesh')[0]
 print(f"RESULT shape {len(mesh.faces)} faces in {time.time()-t1:.0f} s")
-from hy3dgen.shapegen import FaceReducer, FloaterRemover, DegenerateFaceRemover
-mesh = FaceReducer()(DegenerateFaceRemover()(FloaterRemover()(mesh)), max_facenum=40000)
+mesh.export('out/raw.ply')
+mesh = hy_load.clean_mesh(mesh, 40000)
+print(f"RESULT cleaned to {len(mesh.faces)} faces")
 t2 = time.time()
 painted, iou, seen = hy_load.paint_from_photo(mesh, im)
 print(f"RESULT painted in {time.time()-t2:.0f} s, outline overlap {iou:.2f}, texels from photo {seen:.2f}")
