@@ -17,7 +17,8 @@ work = f"/tmp/kernel-{slug}"; shutil.rmtree(work, ignore_errors=True); shutil.co
 json.dump({"id": f"{user}/{slug}", "title": slug, "code_file": "run.py", "language": "python", "kernel_type": "script",
            "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4",
            "dataset_sources": [], "competition_sources": [], "kernel_sources": []}, open(f"{work}/kernel-metadata.json", "w"))
-print(k("kernels", "push", "-p", work))
+out = k("kernels", "push", "-p", work); print(out)
+if "error" in out.lower(): raise SystemExit("Kaggle refused the job: " + out.strip())
 t0 = time.time()
 while True:
     time.sleep(30)
