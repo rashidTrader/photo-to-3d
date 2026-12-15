@@ -17,7 +17,7 @@ sq = Image.new('RGBA', (s, s), (255, 255, 255, 0)); sq.paste(obj, ((s - obj.widt
 im.save('out/input.png')
 t1 = time.time()
 with torch.no_grad():
-    mesh = pipe(image=im, num_inference_steps=5, octree_resolution=160, num_chunks=4000, generator=torch.manual_seed(0), output_type='trimesh')[0]
+    mesh = pipe(image=im, num_inference_steps=5, octree_resolution=128, num_chunks=2000, generator=torch.manual_seed(0), output_type='trimesh')[0]
 print(f"RESULT shape {len(mesh.faces)} faces in {time.time()-t1:.0f} s")
 mesh.export('out/raw.ply')
 mesh = hy_load.clean_mesh(mesh, 40000)
