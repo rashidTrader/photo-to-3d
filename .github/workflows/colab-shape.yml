@@ -1,0 +1,22 @@
+name: Hunyuan3D shape + photo paint on CPU (checks the notebook code)
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["colab/test/shape_cpu.py", "colab/hy_load.py", ".github/workflows/colab-shape.yml"]
+jobs:
+  shape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<0.26" omegaconf einops trimesh pymeshlab opencv-python-headless accelerate safetensors scikit-image rembg onnxruntime xatlas scipy pygltflib
+          git clone -q --depth 1 https://github.com/Tencent/Hunyuan3D-2
+      - run: python colab/test/shape_cpu.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shape-out, path: out }
