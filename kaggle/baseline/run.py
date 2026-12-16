@@ -10,7 +10,7 @@ t_start = time.time()
 sh(f"git clone -q --depth 1 https://github.com/Tencent/Hunyuan3D-2 {T}/Hunyuan3D-2")
 sh(f"git clone -q --depth 1 https://github.com/rashidTrader/photo-to-3d {T}/p3d")
 sh('pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<0.26" hf_transfer omegaconf einops trimesh '
-   'pygltflib xatlas rembg onnxruntime fast-simplification scipy opencv-python-headless accelerate')
+   'pygltflib pymeshlab xatlas rembg onnxruntime fast-simplification scipy opencv-python-headless accelerate')
 sh(f"cd {T}/Hunyuan3D-2 && pip install -q --no-deps -e .")
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 urllib.request.urlretrieve("https://github.com/rashidTrader/photo-to-3d/releases/download/bench-v1/bench-v1.tar", f"{T}/bench.tar")
