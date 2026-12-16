@@ -1,0 +1,12 @@
+name: Look inside the HY3D-Bench test files
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["bench/inspect.sh", ".github/workflows/bench-inspect.yml"]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash bench/inspect.sh 2>&1 | tail -150
