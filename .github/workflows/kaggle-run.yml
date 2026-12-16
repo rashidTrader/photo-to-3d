@@ -3,9 +3,6 @@ on:
   workflow_dispatch:
     inputs:
       job: { description: "folder under kaggle/", default: "baseline" }
-  push:
-    branches: [main]
-    paths: ["kaggle/baseline/**"]
 permissions:
   contents: write
 jobs:
