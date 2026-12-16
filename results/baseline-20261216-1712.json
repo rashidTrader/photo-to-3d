@@ -1,0 +1,624 @@
+{
+ "config": {
+  "name": "mini-turbo-baseline",
+  "model": "mini-turbo",
+  "steps": 5,
+  "octree": 256,
+  "view": 0,
+  "seeds": 1
+ },
+ "hard": {
+  "objects": 40,
+  "passed": 17,
+  "accuracy_%": 42.5,
+  "points": 11,
+  "mean_fscore@0.05": 0.672
+ },
+ "normal": {
+  "objects": 19,
+  "passed": 8,
+  "accuracy_%": 42.1,
+  "points": 5,
+  "mean_fscore@0.05": 0.677
+ },
+ "all": {
+  "objects": 59,
+  "passed": 25,
+  "accuracy_%": 42.4,
+  "points": 16,
+  "mean_fscore@0.05": 0.674
+ },
+ "minutes": 61.2,
+ "objects": {
+  "ff3c9dea99df43cc9ed3518544a3068d": {
+   "chamfer": 0.02698739924992624,
+   "fscore@0.05": 0.8996463321856952,
+   "fscore@0.1": 0.9494978769303624,
+   "fscore@0.2": 0.9817478298500623,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 54.9
+  },
+  "ff3fff66566847127ec88022f542e2b2": {
+   "chamfer": 0.04118108242302102,
+   "fscore@0.05": 0.7812550213371267,
+   "fscore@0.1": 0.9140125305922663,
+   "fscore@0.2": 0.964401294498382,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 58.6
+  },
+  "ff41904a88e6d268340119998fa90b07a7042ee7e1fb3d3c8b38b8a99d00b970": {
+   "chamfer": 0.16314579363293172,
+   "fscore@0.05": 0.22405538883179169,
+   "fscore@0.1": 0.4192444813553692,
+   "fscore@0.2": 0.5663082437275986,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 57.6
+  },
+  "ff485f41aaf07021f242cd7f3248473b7300f84a470d89abe21c095ecf2c0d92": {
+   "chamfer": 0.08092605892826221,
+   "fscore@0.05": 0.5593026530304174,
+   "fscore@0.1": 0.6705721095982518,
+   "fscore@0.2": 0.8130563798219584,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 57.3
+  },
+  "ff516fd86b334cb2b73882f78ff3234d": {
+   "chamfer": 0.007904723880965428,
+   "fscore@0.05": 0.99849774661993,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.5
+  },
+  "ff527515732342d5b3e0528b5d8d71c8": {
+   "chamfer": 0.06385407249193764,
+   "fscore@0.05": 0.5729232216394295,
+   "fscore@0.1": 0.7941753805510127,
+   "fscore@0.2": 0.9639140509577253,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 65.4
+  },
+  "ff5631edb1c734c6b3adc7e7db0fd876a0b017919c6296dedfbdb1e92f0754c7": {
+   "chamfer": 0.010674575985008195,
+   "fscore@0.05": 1.0,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 56.0
+  },
+  "ff5a44c6d717b043d4363958d52be97e22d8cb4387a74ac9a8519d614a7c56cd": {
+   "chamfer": 0.20700861761017297,
+   "fscore@0.05": 0.21816418287446326,
+   "fscore@0.1": 0.3047928413841152,
+   "fscore@0.2": 0.4694711130156999,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 63.1
+  },
+  "ff6561c53b5c49c4b93e3e2dfabeda94": {
+   "chamfer": 0.06770634623771239,
+   "fscore@0.05": 0.587548810222036,
+   "fscore@0.1": 0.7726448964051147,
+   "fscore@0.2": 0.912496019168981,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 63.5
+  },
+  "ff776f64bba384028a02729817babaf3b3c7a5aa50894c09da392213505d53c2": {
+   "chamfer": 0.017696270039919366,
+   "fscore@0.05": 0.9631677255400254,
+   "fscore@0.1": 0.9906218330473402,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.4
+  },
+  "ff872b1dc191ea5ccecf05e30350fb6d3a69cb58857535e8b89241251a664e49": {
+   "chamfer": 0.014894475517714762,
+   "fscore@0.05": 0.9903893351171245,
+   "fscore@0.1": 0.9995748192982017,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 56.8
+  },
+  "ff9407712a314d3a996fc39b07d1c553": {
+   "chamfer": 0.022708537567194577,
+   "fscore@0.05": 0.9276687008298308,
+   "fscore@0.1": 0.9718246675412198,
+   "fscore@0.2": 0.9963114445587534,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 60.2
+  },
+  "ff94779849efcd81d431e5441d8f42ea": {
+   "chamfer": 0.013956207926568785,
+   "fscore@0.05": 0.9996748943406607,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.3
+  },
+  "ff9c6521e65da03d805f3fc9a6f3e71b499558a4ec5f1fd579f384a960ae06da": {
+   "chamfer": 0.05130341979684705,
+   "fscore@0.05": 0.6433400766911135,
+   "fscore@0.1": 0.8799273558907924,
+   "fscore@0.2": 0.9743326751968,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 59.9
+  },
+  "ff9d17de59596694491bc35c19c620a37005401967053ae65cf215d5a0f0087e": {
+   "chamfer": 0.0835498256189891,
+   "fscore@0.05": 0.43494842111043996,
+   "fscore@0.1": 0.6904621977867063,
+   "fscore@0.2": 0.880763648149714,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 60.0
+  },
+  "ff9d283d77df41078c54d9148f8188bc": {
+   "chamfer": 0.11915629594332196,
+   "fscore@0.05": 0.40658528435374147,
+   "fscore@0.1": 0.5743279844257957,
+   "fscore@0.2": 0.747808665164037,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 61.0
+  },
+  "ff9d39445e6a46edb028156e5e16002d": {
+   "chamfer": 0.10036692638106369,
+   "fscore@0.05": 0.5804267967451967,
+   "fscore@0.1": 0.6930429177756997,
+   "fscore@0.2": 0.8317999879944774,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 62.7
+  },
+  "ff9f71bcc0c8400859d2e19c56cc99a0b7516d8dd3170f8ed67a7903e270bcae": {
+   "chamfer": 0.2192570855888687,
+   "fscore@0.05": 0.32019998001998007,
+   "fscore@0.1": 0.41282437901753827,
+   "fscore@0.2": 0.5246385364414282,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 59.2
+  },
+  "ff9fe04f10d702bc9a92726b7180d9a5c5c59eda0f53821406fc8e9b798d5000": {
+   "chamfer": 0.1594936326454472,
+   "fscore@0.05": 0.17380163742690055,
+   "fscore@0.1": 0.3777290487265301,
+   "fscore@0.2": 0.70672211087975,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 60.4
+  },
+  "ff9ff5f77bdf3febcd7d0e049476bbcb7ccaf8938790449700cb4bd3747c8b5c": {
+   "chamfer": 0.014856601480117347,
+   "fscore@0.05": 0.9846537295623032,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 56.4
+  },
+  "ffa1171fdcbc2c7b0535991ac912472e2139ee79b9cb763b52108388f1ed8422": {
+   "chamfer": 0.09891657435427945,
+   "fscore@0.05": 0.37172130742943926,
+   "fscore@0.1": 0.6249852943407678,
+   "fscore@0.2": 0.8442646633920832,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 56.3
+  },
+  "ffa11897f582c56255067ce86477013377a4a5bf23c417bafccfb3150f454d19": {
+   "chamfer": 0.05125092739084998,
+   "fscore@0.05": 0.7151744801446555,
+   "fscore@0.1": 0.9028348395655419,
+   "fscore@0.2": 0.9460630549919633,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 58.4
+  },
+  "ffa191ffe355485487b6231970c81ace": {
+   "chamfer": 0.016533665202730183,
+   "fscore@0.05": 0.8971659773034764,
+   "fscore@0.1": 0.9845396156482445,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.2
+  },
+  "ffa1ef225c8ffaae0a3fd746eeeae09a73b2c508e73f44d1a80d39f0c742815e": {
+   "chamfer": 0.02097113818987923,
+   "fscore@0.05": 0.8948025790442202,
+   "fscore@0.1": 0.9917974743528345,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.6
+  },
+  "ffa2638f053cce93ecfc75d685d5dc0f5a3288809fcff3d398b9bc54b3066e80": {
+   "chamfer": 0.09534338667002441,
+   "fscore@0.05": 0.40394442916093537,
+   "fscore@0.1": 0.6066248661166593,
+   "fscore@0.2": 0.7953984219719329,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 59.8
+  },
+  "ffa27887e21bc90e41c37f96c1b94a2fff38e330826231c470b8bf180305a0b4": {
+   "chamfer": 0.04275321835977739,
+   "fscore@0.05": 0.8223957267753064,
+   "fscore@0.1": 0.8778229765745547,
+   "fscore@0.2": 0.9403973509933775,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 56.9
+  },
+  "ffa3f59e9493710378edc6ec44d67441f21cbe9dd63f1e109d137fe2a7c8ff87": {
+   "chamfer": 0.04510996794772259,
+   "fscore@0.05": 0.81865398141094,
+   "fscore@0.1": 0.9112622733497672,
+   "fscore@0.2": 0.9460619894598155,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 58.1
+  },
+  "ffa41b75f839c798addc9f2dbaadc240499592f19ab2993f6fad93feab0d1907": {
+   "chamfer": 0.06543414495550717,
+   "fscore@0.05": 0.39320787048567873,
+   "fscore@0.1": 0.7758481068900949,
+   "fscore@0.2": 1.0,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 60.3
+  },
+  "ffa4289d500fe67e2c87df51b713ed2d6e0216e477e8db61cc4f62982a798a75": {
+   "chamfer": 0.02787280435183142,
+   "fscore@0.05": 0.8943614427860697,
+   "fscore@0.1": 0.9572650576933117,
+   "fscore@0.2": 0.98723921409763,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.5
+  },
+  "ffa440fd1436d1c4313298c1d05b5226": {
+   "chamfer": 0.015237106661183096,
+   "fscore@0.05": 0.9634765827711469,
+   "fscore@0.1": 0.9865123352929253,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 56.0
+  },
+  "ffa4791c1d54fa0d59d021bc0e0be7e9": {
+   "chamfer": 0.07273164196635502,
+   "fscore@0.05": 0.5467257926456458,
+   "fscore@0.1": 0.7989473593605902,
+   "fscore@0.2": 0.9162806775985907,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 59.2
+  },
+  "ffa52c64ba95d58922aee6840dfb8ac2d8ab5af59cff7751ae6b450eebfe6789": {
+   "chamfer": 0.06820973224031779,
+   "fscore@0.05": 0.4973797430009283,
+   "fscore@0.1": 0.7329895209079648,
+   "fscore@0.2": 0.9532098568325176,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 59.0
+  },
+  "ffa56b73db14448a8307a20f2341f681": {
+   "chamfer": 0.11121241268854784,
+   "fscore@0.05": 0.5157757149803297,
+   "fscore@0.1": 0.6512683828758355,
+   "fscore@0.2": 0.7962295180539949,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 58.7
+  },
+  "ffa74ced662c414aafb8ceba9718c510": {
+   "chamfer": 0.11252676920968421,
+   "fscore@0.05": 0.29017908954477234,
+   "fscore@0.1": 0.46567221605623377,
+   "fscore@0.2": 0.8954950178631239,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 61.6
+  },
+  "ffa86311496c6160a0cc2018717231f3fd7630230a51375ded49a3374da45dd7": {
+   "chamfer": 0.013283540114959674,
+   "fscore@0.05": 0.9942277822479256,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 57.9
+  },
+  "ffa9e4cc8ab6ac2466d89947d9a98c103ecdbd821a04e8e57bc2944f0cfd42f9": {
+   "chamfer": 0.03481833588554195,
+   "fscore@0.05": 0.7794919598473428,
+   "fscore@0.1": 0.9733442044433028,
+   "fscore@0.2": 1.0,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 58.2
+  },
+  "ffab5ab9dd17d4a79f373788ec16aa7b8d16b14bfd4c232bdb8e712fcfe201c1": {
+   "chamfer": 0.05154154651289042,
+   "fscore@0.05": 0.762490664577621,
+   "fscore@0.1": 0.8976970870011941,
+   "fscore@0.2": 0.9532591264752833,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 58.4
+  },
+  "ffac50a472b340c383b97b8c7995834c": {
+   "chamfer": 0.0182404028942902,
+   "fscore@0.05": 0.9920498765183207,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 59.0
+  },
+  "ffac54be88afad9788a7ec222f123ce02171b35f44690b4e8c19ef45bb877c17": {
+   "chamfer": 0.02964687835065471,
+   "fscore@0.05": 0.8701479806647217,
+   "fscore@0.1": 0.9605471357280241,
+   "fscore@0.2": 0.9882638607851073,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 58.3
+  },
+  "ffaceca90660376833fe44b2e4faf59e70729da47a3f9459d390bd33cba8d9ec": {
+   "chamfer": 0.04970881430475335,
+   "fscore@0.05": 0.6608163136394584,
+   "fscore@0.1": 0.8645579364395832,
+   "fscore@0.2": 0.9968148872670729,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 57.9
+  },
+  "ffb2d025f821439380732c09344393cd": {
+   "chamfer": 0.015572944832175372,
+   "fscore@0.05": 0.9879822896900696,
+   "fscore@0.1": 0.9974434808762345,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 56.1
+  },
+  "ffb4eb0e1713dfc8981eb6cfa40f5a604d8a677faebf6857f68585ac3e81ba3c": {
+   "chamfer": 0.03655965789505661,
+   "fscore@0.05": 0.7656495462854159,
+   "fscore@0.1": 0.9640745390898483,
+   "fscore@0.2": 0.9995499974988745,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 60.2
+  },
+  "ffb5054c8aba4ac9a071c0e54ea789e9": {
+   "chamfer": 0.016249030374876506,
+   "fscore@0.05": 0.9784472175379426,
+   "fscore@0.1": 0.9985747239816739,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.0
+  },
+  "ffb599550976c9735ea8304ce5b56d61511c51686e4b7e7cda5ba9271a8360b8": {
+   "chamfer": 0.054493112826360435,
+   "fscore@0.05": 0.6443491058987459,
+   "fscore@0.1": 0.8792202867342891,
+   "fscore@0.2": 0.9648798623152772,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 61.6
+  },
+  "ffba9ea51d8e0b3a8bc14fd28c9b4f9cce801e952d4636a3d291290043c9022e": {
+   "chamfer": 0.02292886227627825,
+   "fscore@0.05": 0.9193177916111669,
+   "fscore@0.1": 0.9693856232915571,
+   "fscore@0.2": 0.9970412717516675,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 57.4
+  },
+  "ffbadba2e167e8d79a94794280e405a47cb2c13c385c74b1e0a1af6964415195": {
+   "chamfer": 0.011614953757554149,
+   "fscore@0.05": 0.9890853391629599,
+   "fscore@0.1": 0.9994246691847812,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 55.1
+  },
+  "ffbb21ce85a84bf29b4fbaef6d7ab162": {
+   "chamfer": 0.015747827554604764,
+   "fscore@0.05": 0.9643456854107282,
+   "fscore@0.1": 0.9798032092655423,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "hard",
+   "seconds": 57.1
+  },
+  "ffbf34204999417fa77811ae5d90f657": {
+   "chamfer": 0.2739146669009296,
+   "fscore@0.05": 0.06438321755210155,
+   "fscore@0.1": 0.10534293292913981,
+   "fscore@0.2": 0.21929395005119529,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 59.5
+  },
+  "ffc072953f1529bff078be03512abcded22547e99c39e72ed11060d39ad4e107": {
+   "chamfer": 0.14955451651735985,
+   "fscore@0.05": 0.28341591561423657,
+   "fscore@0.1": 0.46475507687565026,
+   "fscore@0.2": 0.6579432981043449,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 56.0
+  },
+  "ffc34c321c9a655a4a7513f7463fa3692ba52aec5cc01e099f7bf718344e5ac7": {
+   "chamfer": 0.1703274813265726,
+   "fscore@0.05": 0.24499298536075287,
+   "fscore@0.1": 0.4567033128383958,
+   "fscore@0.2": 0.6375227009822376,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 60.0
+  },
+  "ffc355b04f2825624c32af0a255c9482a5c77f50cb224686c5b9f39692c65c63": {
+   "chamfer": 0.14845360703522736,
+   "fscore@0.05": 0.3881122039632673,
+   "fscore@0.1": 0.5279351376471629,
+   "fscore@0.2": 0.705357155526359,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 60.2
+  },
+  "ffc53f3c2b90479db883b4dbb0395d84": {
+   "chamfer": 0.050165567575264886,
+   "fscore@0.05": 0.6363174058215815,
+   "fscore@0.1": 0.8775217589039539,
+   "fscore@0.2": 0.9915496949220917,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 62.5
+  },
+  "ffc7680ff91aeac8f3bb2f1b6e48e1935e1e7fa07f13aa6a52ae6789f04ed374": {
+   "chamfer": 0.034034117958469286,
+   "fscore@0.05": 0.8028059039671172,
+   "fscore@0.1": 0.9657408580738596,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 58.7
+  },
+  "ffcbb5684b3627f79561b5b1f15bd77c": {
+   "chamfer": 0.015158564640932761,
+   "fscore@0.05": 0.9866233523375143,
+   "fscore@0.1": 1.0,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 58.4
+  },
+  "ffcd0f77f9960538785949e41b753fff": {
+   "chamfer": 0.12337585792994948,
+   "fscore@0.05": 0.3354676258545681,
+   "fscore@0.1": 0.5126703907815631,
+   "fscore@0.2": 0.7525000594307162,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 61.0
+  },
+  "ffcd177bd8cc41f99212386f3ee868cb": {
+   "chamfer": 0.06249495045083622,
+   "fscore@0.05": 0.6608360093648517,
+   "fscore@0.1": 0.7930728262579854,
+   "fscore@0.2": 0.9261250438395338,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 59.2
+  },
+  "ffce0e4b371bfc95e619aad4be4c8106745b4129e70c3a4397e09de67001fef0": {
+   "chamfer": 0.03946244246151125,
+   "fscore@0.05": 0.8369145689298588,
+   "fscore@0.1": 0.9493867044887453,
+   "fscore@0.2": 1.0,
+   "pass": true,
+   "points": 2,
+   "group": "normal",
+   "seconds": 54.7
+  },
+  "ffd20cb33f06d708ac351f599b3952d6_1": {
+   "chamfer": 0.03578518388802448,
+   "fscore@0.05": 0.7944086702845132,
+   "fscore@0.1": 0.9429982001535162,
+   "fscore@0.2": 0.99711885671305,
+   "pass": false,
+   "points": -1,
+   "group": "hard",
+   "seconds": 59.8
+  },
+  "ffd3c60d050b63362eabd084971336f642aba2ae216c439a944ce2e6b8d76f16": {
+   "chamfer": 0.13131482481087356,
+   "fscore@0.05": 0.13483348139071832,
+   "fscore@0.1": 0.34247321226555516,
+   "fscore@0.2": 0.8492129815576719,
+   "pass": false,
+   "points": -1,
+   "group": "normal",
+   "seconds": 70.0
+  }
+ }
+}
