@@ -1,0 +1,28 @@
+[{"stream_name":"stdout","time":1.259971024,"data":"$ git clone -q --depth 1 https://github.com/Tencent/Hunyuan3D-2 /kaggle/tmp/Hunyuan3D-2\n"}
+,{"stream_name":"stdout","time":4.964817393,"data":"$ git clone -q --depth 1 https://github.com/rashidTrader/photo-to-3d /kaggle/tmp/p3d\n"}
+,{"stream_name":"stdout","time":7.044993329,"data":"$ pip install -q \"transformers==4.46.3\" \"diffusers==0.31.0\" \"huggingface_hub\u003c0.26\" hf_transfer omegaconf einops trimesh pygltflib xatlas rembg onnxruntime fast-simplification scipy opencv-python-headless accelerate\n"}
+,{"stream_name":"stdout","time":47.241153259,"data":"$ cd /kaggle/tmp/Hunyuan3D-2 \u0026\u0026 pip install -q --no-deps -e .\n"}
+,{"stream_name":"stderr","time":60.730517612,"data":"/kaggle/src/script.py:17: DeprecationWarning: Python 3.14 will, by default, filter extracted tar archives and reject files or modify their metadata. Use the filter argument to control this behavior.\n"}
+,{"stream_name":"stderr","time":60.730562509,"data":"  tarfile.open(f\"{T}/bench.tar\").extractall(T)\n"}
+,{"stream_name":"stdout","time":118.228244633,"data":"setup 117 s\n"}
+,{"stream_name":"stderr","time":125.384627511,"data":"The cache for model files in Transformers v4.22.0 has been updated. Migrating your old cache. This is a one-time only operation. You can interrupt this and resume the migration later on by calling `transformers.utils.move_cache()`.\n"}
+,{"stream_name":"stderr","time":125.385419837,"data":"\r0it [00:00, ?it/s]\r0it [00:00, ?it/s]\n"}
+,{"stream_name":"stderr","time":141.085347033,"data":"WARNING: All log messages before absl::InitializeLog() is called are written to STDERR\n"}
+,{"stream_name":"stderr","time":141.085379436,"data":"I0000 00:00:1797437014.631869       7 cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.\n"}
+,{"stream_name":"stderr","time":148.563746526,"data":"Traceback (most recent call last):\n"}
+,{"stream_name":"stderr","time":148.564181401,"data":"  File \"/kaggle/src/script.py\", line 25, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":148.564200626,"data":"    pipe = hy_load.load_shape(\"cuda\")\n"}
+,{"stream_name":"stderr","time":148.564205526,"data":"  File \"/kaggle/tmp/p3d/colab/hy_load.py\", line 29, in load_shape\n"}
+,{"stream_name":"stderr","time":148.564209986,"data":"    from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline\n"}
+,{"stream_name":"stderr","time":148.564214516,"data":"  File \"/kaggle/tmp/Hunyuan3D-2/hy3dgen/shapegen/__init__.py\", line 16, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":148.564218687,"data":"    from .postprocessors import FaceReducer, FloaterRemover, DegenerateFaceRemover, MeshSimplifier\n"}
+,{"stream_name":"stderr","time":148.564222641,"data":"  File \"/kaggle/tmp/Hunyuan3D-2/hy3dgen/shapegen/postprocessors.py\", line 20, in \u003cmodule\u003e\n"}
+,{"stream_name":"stderr","time":148.564226976,"data":"    import pymeshlab\n"}
+,{"stream_name":"stderr","time":148.564231216,"data":"ModuleNotFoundError: No module named 'pymeshlab'\n"}
+,{"stream_name":"stderr","time":156.497176187,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":156.497208856,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":156.749754323,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":156.749780039,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":157.538546959,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":158.032531664,"data":"[NbConvertApp] Writing 298953 bytes to __results__.html\n"}
+]
