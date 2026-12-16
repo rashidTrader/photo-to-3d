@@ -69,19 +69,22 @@ for m in tf:
     oid = base[: -len("_vc_render.npz")]
     if oid not in chosen: continue
     z = np.load(io.BytesIO(tf.extractfile(m).read()), allow_pickle=True)
-    if not shown:
-        print("render file keys:", {k: (z[k].shape, str(z[k].dtype)) for k in z.files}, flush=True); shown = True
-    # the image stack: the largest uint8 array with 3 or 4 channels
-    imgs = max((z[k] for k in z.files if z[k].dtype == np.uint8 and z[k].ndim == 4 and z[k].shape[-1] in (3, 4)),
-               key=lambda a: a.size, default=None)
-    if imgs is None: print("no images in", oid); continue
+    # inside: 000.png ... 035.png (36 views, stored as PNG bytes), *_camnorm.png, transforms.json, normalize.json
+    names = sorted(k for k in z.files if k.endswith(".png") and "camnorm" not in k)
+    if not shown: print("views per object:", len(names), names[:3], flush=True); shown = True
+    if not names: print("no images in", oid); continue
     d = os.path.join(OUT, oid); os.makedirs(d, exist_ok=True)
-    pick = np.linspace(0, len(imgs) - 1, N_VIEWS).round().astype(int)
+    pick = np.linspace(0, len(names) - 1, N_VIEWS + 1)[:-1].round().astype(int)   # evenly around the object
     for k, j in enumerate(pick):
-        Image.fromarray(imgs[j]).save(f"{d}/view_{k}.png")
-    cams = {k: z[k].tolist() for k in z.files if z[k].dtype != np.uint8 and z[k].size < 2000}
+        Image.open(io.BytesIO(z[names[j]].tobytes())).save(f"{d}/view_{k}.png")
+    cams = {}
+    for k in ("transforms.json", "normalize.json"):
+        if k in z.files:
+            try: cams[k] = json.loads(z[k].tobytes().decode("utf-8", "ignore").rstrip("\x00"))
+            except Exception as e: cams[k] = f"unreadable: {e}"
+    with open(f"{d}/cameras.json", "w") as f: json.dump({"views": [names[j] for j in pick], **cams}, f)
     np.savez_compressed(f"{d}/gt.npz", points=gt[oid][0], normals=gt[oid][1])
-    have[oid] = {"group": chosen[oid], **stats[oid], "views_used": pick.tolist(), "n_views": int(len(imgs)), "cams": cams}
+    have[oid] = {"group": chosen[oid], **stats[oid], "views_used": [names[j] for j in pick], "n_views": len(names)}
     if len(have) == len(chosen): break
 
 json.dump({"source": "HY3D-Bench full/test chunk_1263", "objects": have}, open(f"{OUT}/meta.json", "w"), indent=1)
