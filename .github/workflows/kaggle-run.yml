@@ -1,0 +1,30 @@
+name: Run an experiment on Kaggle GPU and save the scores
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: "folder under kaggle/", default: "baseline" }
+  push:
+    branches: [main]
+    paths: ["kaggle/baseline/**"]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      JOB: ${{ github.event.inputs.job || 'baseline' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q "kaggle>=1.8.0" six
+      - run: python kaggle/submit.py kaggle/$JOB p3d-$JOB out 330
+      - name: Save the scores in the repo
+        run: |
+          mkdir -p results; ls -la out || true
+          if [ -f out/results.json ]; then cp out/results.json results/$JOB-$(date -u +%Y%m%d-%H%M).json; fi
+          cp out/*.log results/$JOB-last.log 2>/dev/null || true
+          git config user.name "experiment-bot"; git config user.email "bot@users.noreply.github.com"
+          git add results && git commit -m "results: $JOB" && git pull --rebase -q && git push || echo "nothing to save"
