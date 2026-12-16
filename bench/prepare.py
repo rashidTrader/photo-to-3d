@@ -24,12 +24,14 @@ def normalise(v):
 def hardness(mesh):
     """How hard a shape is to make from one photo: holes/handles (genus), how much surface it has for its
     volume (thin, spread-out parts), and how little of its box it fills (branches, arms, gaps)."""
-    v = normalise(np.asarray(mesh.vertices)); m = trimesh.Trimesh(v, mesh.faces, process=False)
-    genus = max(0, round(1 - m.euler_number / 2)) if m.is_watertight else 0
-    vol = abs(m.volume) if m.is_watertight else m.convex_hull.volume
+    v = normalise(np.asarray(mesh.vertices)); m = trimesh.Trimesh(v, mesh.faces, process=True)
+    m.merge_vertices()            # the files repeat points along seams; merged, the closed shapes count as closed
+    parts = m.split(only_watertight=False)
+    genus = sum(max(0, round(1 - p.euler_number / 2)) for p in parts if p.is_watertight)
+    vol = sum(abs(p.volume) for p in parts) or m.convex_hull.volume
     spread = m.area / max(vol, 1e-6) ** (2 / 3)              # a ball is ~4.8, a thin or branchy shape much more
     fill = vol / max(m.convex_hull.volume, 1e-6)             # 1 for convex, small for branchy / hollow
-    return {"genus": int(genus), "spread": float(spread), "fill": float(fill), "faces": int(len(m.faces))}
+    return {"genus": int(genus), "spread": float(spread), "fill": float(min(fill, 1.0)), "parts": len(parts), "faces": int(len(m.faces))}
 
 
 # 1) every shape in the chunk: how hard is it, plus points on its true surface
@@ -52,8 +54,8 @@ print("shapes:", len(stats), flush=True)
 ids = list(stats)
 def rank(key, reverse):
     order = sorted(ids, key=lambda i: stats[i][key], reverse=reverse); return {i: r for r, i in enumerate(order)}
-r1, r2, r3 = rank("genus", True), rank("spread", True), rank("fill", False)
-score = {i: (r1[i] + r2[i] + r3[i]) / 3 for i in ids}
+r1, r2, r3, r4 = rank("genus", True), rank("spread", True), rank("fill", False), rank("parts", True)
+score = {i: (r1[i] + r2[i] + 1.5 * r3[i] + 0.5 * r4[i]) / 4 for i in ids}
 by_hard = sorted(ids, key=lambda i: score[i])
 hard = by_hard[:N_HARD]
 rest = by_hard[N_HARD:]; other = list(rng.choice(rest, size=min(N_OTHER, len(rest)), replace=False))
@@ -89,5 +91,5 @@ for m in tf:
 
 json.dump({"source": "HY3D-Bench full/test chunk_1263", "objects": have}, open(f"{OUT}/meta.json", "w"), indent=1)
 print("objects with photos:", len(have), "hard:", sum(v["group"] == "hard" for v in have.values()))
-for oid, v in list(have.items())[:8]:
-    print(oid[:12], v["group"], {k: round(v[k], 2) if isinstance(v[k], float) else v[k] for k in ("genus", "spread", "fill")})
+for oid, v in list(have.items()):
+    print(oid[:12], v["group"], {k: round(v[k], 2) if isinstance(v[k], float) else v[k] for k in ("genus", "spread", "fill", "parts")})
