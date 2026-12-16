@@ -1,0 +1,24 @@
+name: Build the benchmark (bench-v1)
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ["bench/prepare.py", ".github/workflows/bench-prepare.yml"]
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q trimesh numpy pillow scipy networkx rtree
+      - run: python bench/prepare.py
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tar cf bench-v1.tar bench-v1 && ls -la bench-v1.tar
+          gh release view bench-v1 >/dev/null 2>&1 || gh release create bench-v1 --title "Benchmark v1 (hard shapes from HY3D-Bench)" --notes "Photos and true-surface points of the hardest test objects of HY3D-Bench (Tencent, dataset licence applies)."
+          gh release upload bench-v1 bench-v1.tar bench-v1/meta.json --clobber

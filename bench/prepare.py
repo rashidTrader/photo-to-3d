@@ -1,0 +1,90 @@
+"""Build our benchmark from the HY3D-Bench test split (chunk_1263): pick the hardest shapes, keep for each
+a few photos and 50k points on the true surface.
+Output folder bench-v1/: meta.json, and per object <id>/gt.npz (points, normals) and <id>/view_<k>.png."""
+import io, json, os, tarfile, urllib.request, numpy as np, trimesh
+from PIL import Image
+
+B = "https://huggingface.co/datasets/tencent/HY3D-Bench/resolve/main/full/test"
+OUT = "bench-v1"; os.makedirs(OUT, exist_ok=True)
+N_HARD, N_OTHER, N_VIEWS = int(os.environ.get("N_HARD", 40)), int(os.environ.get("N_OTHER", 20)), 4
+rng = np.random.default_rng(0)
+
+
+def stream(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "bench"})
+    return tarfile.open(fileobj=urllib.request.urlopen(req, timeout=300), mode="r|gz")
+
+
+def normalise(v):
+    """centre the box on 0 and scale its longest side to 2 (coordinates in -1..1)"""
+    c = (v.max(0) + v.min(0)) / 2; s = (v.max(0) - v.min(0)).max() / 2
+    return (v - c) / s
+
+
+def hardness(mesh):
+    """How hard a shape is to make from one photo: holes/handles (genus), how much surface it has for its
+    volume (thin, spread-out parts), and how little of its box it fills (branches, arms, gaps)."""
+    v = normalise(np.asarray(mesh.vertices)); m = trimesh.Trimesh(v, mesh.faces, process=False)
+    genus = max(0, round(1 - m.euler_number / 2)) if m.is_watertight else 0
+    vol = abs(m.volume) if m.is_watertight else m.convex_hull.volume
+    spread = m.area / max(vol, 1e-6) ** (2 / 3)              # a ball is ~4.8, a thin or branchy shape much more
+    fill = vol / max(m.convex_hull.volume, 1e-6)             # 1 for convex, small for branchy / hollow
+    return {"genus": int(genus), "spread": float(spread), "fill": float(fill), "faces": int(len(m.faces))}
+
+
+# 1) every shape in the chunk: how hard is it, plus points on its true surface
+gt, stats = {}, {}
+tf = stream(f"{B}/water_tight_meshes/chunk_1263.tar.gz")
+for m in tf:
+    if not m.name.endswith(".ply"): continue
+    oid = os.path.basename(m.name)[:-4]
+    try:
+        mesh = trimesh.load(io.BytesIO(tf.extractfile(m).read()), file_type="ply", force="mesh")
+        stats[oid] = hardness(mesh)
+        v = normalise(np.asarray(mesh.vertices)); mm = trimesh.Trimesh(v, mesh.faces, process=False)
+        pts, fi = trimesh.sample.sample_surface(mm, 50000, seed=0)
+        gt[oid] = (pts.astype(np.float32), mm.face_normals[fi].astype(np.float32))
+    except Exception as e:
+        print("skip", oid, e)
+print("shapes:", len(stats), flush=True)
+
+# 2) pick: the hardest by a combined rank, plus some ordinary ones for comparison
+ids = list(stats)
+def rank(key, reverse):
+    order = sorted(ids, key=lambda i: stats[i][key], reverse=reverse); return {i: r for r, i in enumerate(order)}
+r1, r2, r3 = rank("genus", True), rank("spread", True), rank("fill", False)
+score = {i: (r1[i] + r2[i] + r3[i]) / 3 for i in ids}
+by_hard = sorted(ids, key=lambda i: score[i])
+hard = by_hard[:N_HARD]
+rest = by_hard[N_HARD:]; other = list(rng.choice(rest, size=min(N_OTHER, len(rest)), replace=False))
+chosen = {i: "hard" for i in hard} | {i: "normal" for i in other}
+
+# 3) photos of the chosen objects: look inside the render files, keep a few views per object
+shown = False
+tf = stream(f"{B}/images/chunk_1263.tar.gz")
+have = {}
+for m in tf:
+    base = os.path.basename(m.name)
+    if not base.endswith("_vc_render.npz"): continue
+    oid = base[: -len("_vc_render.npz")]
+    if oid not in chosen: continue
+    z = np.load(io.BytesIO(tf.extractfile(m).read()), allow_pickle=True)
+    if not shown:
+        print("render file keys:", {k: (z[k].shape, str(z[k].dtype)) for k in z.files}, flush=True); shown = True
+    # the image stack: the largest uint8 array with 3 or 4 channels
+    imgs = max((z[k] for k in z.files if z[k].dtype == np.uint8 and z[k].ndim == 4 and z[k].shape[-1] in (3, 4)),
+               key=lambda a: a.size, default=None)
+    if imgs is None: print("no images in", oid); continue
+    d = os.path.join(OUT, oid); os.makedirs(d, exist_ok=True)
+    pick = np.linspace(0, len(imgs) - 1, N_VIEWS).round().astype(int)
+    for k, j in enumerate(pick):
+        Image.fromarray(imgs[j]).save(f"{d}/view_{k}.png")
+    cams = {k: z[k].tolist() for k in z.files if z[k].dtype != np.uint8 and z[k].size < 2000}
+    np.savez_compressed(f"{d}/gt.npz", points=gt[oid][0], normals=gt[oid][1])
+    have[oid] = {"group": chosen[oid], **stats[oid], "views_used": pick.tolist(), "n_views": int(len(imgs)), "cams": cams}
+    if len(have) == len(chosen): break
+
+json.dump({"source": "HY3D-Bench full/test chunk_1263", "objects": have}, open(f"{OUT}/meta.json", "w"), indent=1)
+print("objects with photos:", len(have), "hard:", sum(v["group"] == "hard" for v in have.values()))
+for oid, v in list(have.items())[:8]:
+    print(oid[:12], v["group"], {k: round(v[k], 2) if isinstance(v[k], float) else v[k] for k in ("genus", "spread", "fill")})
