@@ -1,0 +1,38 @@
+name: Judge the merged outputs of several Kaggle runs (+ selector)
+on:
+  workflow_dispatch:
+    inputs:
+      jobs: { description: "Kaggle jobs to merge (slug bench-<job>)", default: "round1 round2" }
+      tag: { description: "name for the published results", default: "r12" }
+permissions:
+  contents: write
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      JOBS: ${{ github.event.inputs.jobs }}
+      TAG: ${{ github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q "kaggle>=1.8.0" six numpy scipy trimesh opencv-python-headless fast-simplification pillow
+      - name: Download every run
+        run: for j in $JOBS; do python kaggle/fetch.py bench-$j kout-$j; done
+      - name: Merge, judge, select
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          python model/judge/merge_outputs.py merged $(for j in $JOBS; do echo kout-$j; done)
+          gh release download bench-v1 -p bench-v1.zip && mkdir -p benchdata && cd benchdata && unzip -qo ../bench-v1.zip && cd ..
+          for m in $(ls -d merged/*/ | xargs -n1 basename); do python model/judge/run_eval.py benchdata merged/$m $m res/$m merged/times.json | tail -14; done
+          echo "== selector: all models"; python model/select/eval_select.py benchdata merged res/*/results.json | tail -12; cp select_results.json res/select-all.json
+          if [ -f res/v2.1-s1/results.json ]; then echo "== selector: 2.1 attempts only"; python model/select/eval_select.py benchdata merged res/v2.1/results.json res/v2.1-s1/results.json | tail -8; cp select_results.json res/select-v21.json; fi
+      - name: Publish
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for d in res/*/; do m=$(basename $d); cp $d/results.json res/$TAG-$m.json; [ -f $d/sheet.jpg ] && cp $d/sheet.jpg res/$TAG-$m.jpg; done
+          for f in res/select-*.json; do cp $f res/$TAG-$(basename $f); done
+          gh release upload results res/$TAG-*.json res/$TAG-*.jpg --clobber || true

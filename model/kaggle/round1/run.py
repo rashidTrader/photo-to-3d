@@ -9,6 +9,7 @@ MODELS = [  # name, package, repo, subfolder, safetensors, steps, octree, flashv
     ("v2-turbo", "hy3dgen", "tencent/Hunyuan3D-2", "hunyuan3d-dit-v2-0-turbo", True, 5, 256, True),
     ("v2.1", "hy3dshape", "tencent/Hunyuan3D-2.1", "hunyuan3d-dit-v2-1", False, 30, 320, False),
 ]
+if os.environ.get("BENCH_MODELS"): MODELS = [tuple(m) for m in json.loads(os.environ["BENCH_MODELS"])]
 def sh(c): print("$", c, flush=True); subprocess.run(c, shell=True, check=True)
 
 def setup():
@@ -20,6 +21,10 @@ def setup():
     urllib.request.urlretrieve("https://raw.githubusercontent.com/rashidTrader/photo-to-3d/main/colab/hy_load.py", f"{T}/hy_load.py")
     urllib.request.urlretrieve("https://github.com/rashidTrader/photo-to-3d/releases/download/bench-v1/bench-v1.zip", f"{T}/bench.zip")
     zipfile.ZipFile(f"{T}/bench.zip").extractall(f"{T}/bench")
+    os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
+    from huggingface_hub import snapshot_download
+    for m in MODELS:
+        snapshot_download(m[2], allow_patterns=[f"{m[3]}/*"]); print("downloaded", m[2], m[3], flush=True)
 
 def prepare(img):
     from PIL import Image
@@ -32,7 +37,7 @@ def prepare(img):
 def worker(gpu, cfg, uids, q, t_start):
     global T_START; T_START = t_start
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu); os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
-    name, pkg, repo, sub, st, steps, octree, fvdm = cfg
+    name, pkg, repo, sub, st, steps, octree, fvdm = cfg[:8]; seed = cfg[8] if len(cfg) > 8 else 0
     sys.path[:0] = [f"{T}/Hunyuan3D-2.1/hy3dshape" if pkg == "hy3dshape" else f"{T}/Hunyuan3D-2", T]
     try:
         import torch, hy_load, importlib
@@ -56,7 +61,7 @@ def worker(gpu, cfg, uids, q, t_start):
             im = prepare(Image.open(f"{T}/bench/{uid}/input.png"))
             with torch.no_grad():
                 mesh = pipe(image=im, num_inference_steps=steps, octree_resolution=octree, num_chunks=20000,
-                            generator=torch.manual_seed(0), output_type="trimesh")[0]
+                            generator=torch.manual_seed(seed), output_type="trimesh")[0]
             mesh = hy_load.clean_mesh(mesh, 60000); mesh.export(f"{OUT}/{name}/{uid}.glb")
             q.put((name, uid, round(time.time() - t, 1), None))
         except Exception as e:
@@ -71,11 +76,12 @@ if __name__ == "__main__":
     n = max(1, torch.cuda.device_count()); ctx = mp.get_context("spawn"); times = {}; t00 = time.time()
     for cfg in MODELS:
         q = ctx.Queue(); t0 = time.time()
-        ps = [ctx.Process(target=worker, args=(g, cfg, uids[g::n], q, t00)) for g in range(n)]
+        mu = [u for u in uids if u in cfg[9]] if len(cfg) > 9 and cfg[9] else uids
+        ps = [ctx.Process(target=worker, args=(g, cfg, mu[g::n], q, t00)) for g in range(n)]
         [p.start() for p in ps]
         times[cfg[0]] = {}
         import queue
-        while len(times[cfg[0]]) < len(uids):
+        while len(times[cfg[0]]) < len(mu):
             try:
                 name, uid, sec, err = q.get(timeout=60)
             except queue.Empty:
