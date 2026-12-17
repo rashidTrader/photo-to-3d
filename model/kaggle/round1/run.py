@@ -1,6 +1,8 @@
 """Round 1 on Kaggle (2 x T4): the same 99 hard benchmark photos through three Hunyuan3D shape models,
 to see how much a bigger model helps. Writes /kaggle/working/out/<model>/<uid>.glb and times.json."""
 import os, sys, subprocess, json, time, zipfile, urllib.request, multiprocessing as mp
+LIMIT = int(os.environ.get("BENCH_LIMIT", "0")) or None   # objects per model (smoke test: 2)
+BUDGET_MIN = float(os.environ.get("BENCH_BUDGET_MIN", "300"))  # stop taking new objects after this
 W = "/kaggle/working"; T = "/kaggle/tmp"; OUT = f"{W}/out"; os.makedirs(OUT, exist_ok=True); os.makedirs(T, exist_ok=True)
 MODELS = [  # name, package, repo, subfolder, safetensors, steps, octree, flashvdm
     ("mini-turbo", "hy3dgen", "tencent/Hunyuan3D-2mini", "hunyuan3d-dit-v2-mini-turbo", True, 5, 256, True),
@@ -27,14 +29,16 @@ def prepare(img):
     sq = Image.new("RGBA", (s, s), (255, 255, 255, 0)); sq.paste(obj, ((s - obj.width) // 2, (s - obj.height) // 2), obj)
     return sq.resize((512, 512), Image.LANCZOS)
 
-def worker(gpu, cfg, uids, q):
+def worker(gpu, cfg, uids, q, t_start):
+    global T_START; T_START = t_start
     os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu); os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
     name, pkg, repo, sub, st, steps, octree, fvdm = cfg
     sys.path[:0] = [f"{T}/Hunyuan3D-2.1/hy3dshape" if pkg == "hy3dshape" else f"{T}/Hunyuan3D-2", T]
-    import torch, hy_load, importlib
-    from PIL import Image
-    cls = importlib.import_module(f"{pkg}.pipelines").Hunyuan3DDiTFlowMatchingPipeline
     try:
+        import torch, hy_load, importlib
+        from PIL import Image
+        mod = "hy3dgen.shapegen.pipelines" if pkg == "hy3dgen" else "hy3dshape.pipelines"
+        cls = importlib.import_module(mod).Hunyuan3DDiTFlowMatchingPipeline
         pipe = hy_load.load_shape("cuda", repo, sub, st, cls)
     except Exception as e:
         import traceback; traceback.print_exc()
@@ -46,6 +50,8 @@ def worker(gpu, cfg, uids, q):
     os.makedirs(f"{OUT}/{name}", exist_ok=True)
     for uid in uids:
         t = time.time()
+        if (time.time() - T_START) / 60 > BUDGET_MIN:
+            q.put((name, uid, 0, "skipped: time budget")); continue
         try:
             im = prepare(Image.open(f"{T}/bench/{uid}/input.png"))
             with torch.no_grad():
@@ -61,12 +67,11 @@ def worker(gpu, cfg, uids, q):
 if __name__ == "__main__":
     setup()
     import torch
-    uids = [e["uid"] for e in json.load(open(f"{T}/bench/index.json"))]
-    n = max(1, torch.cuda.device_count()); ctx = mp.get_context("spawn"); times = {}
-    t00 = time.time()
+    uids = [e["uid"] for e in json.load(open(f"{T}/bench/index.json"))][:LIMIT]
+    n = max(1, torch.cuda.device_count()); ctx = mp.get_context("spawn"); times = {}; t00 = time.time()
     for cfg in MODELS:
         q = ctx.Queue(); t0 = time.time()
-        ps = [ctx.Process(target=worker, args=(g, cfg, uids[g::n], q)) for g in range(n)]
+        ps = [ctx.Process(target=worker, args=(g, cfg, uids[g::n], q, t00)) for g in range(n)]
         [p.start() for p in ps]
         times[cfg[0]] = {}
         import queue
