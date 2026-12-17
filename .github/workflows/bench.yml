@@ -17,4 +17,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q numpy pillow trimesh scipy
-      - run: python model/bench/explore.py
+      - run: pip install -q fast-simplification
+      - name: Build the benchmark (200 objects scanned, 100 hardest kept)
+        run: python model/bench/prepare.py 200 100
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd bench && zip -qr ../bench-v1.zip . && cd ..
+          ls -la bench-v1.zip
+          gh release view bench-v1 >/dev/null 2>&1 || gh release create bench-v1 --title "Benchmark v1: 100 hard objects from HY3D-Bench test" --notes "Photo, true surface points and light mesh per object."
+          gh release upload bench-v1 bench-v1.zip bench/sheet.jpg bench/index.json --clobber
