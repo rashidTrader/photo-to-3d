@@ -25,11 +25,12 @@ def fast_half_init():
         for n, f in saved_init.items(): setattr(nn.init, n, f)
         for c, f in saved_reset.items(): c.reset_parameters = f
 
-def load_shape(device='cuda'):
-    from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
+def load_shape(device='cuda', repo='tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo', safetensors=True, cls=None):
+    """Hunyuan3D shape model, loaded fast in half precision. cls: the pipeline class (2.1 has its own package)."""
+    if cls is None:
+        from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline as cls
     with fast_half_init():
-        p = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained('tencent/Hunyuan3D-2mini', subfolder='hunyuan3d-dit-v2-mini-turbo',
-                                                             use_safetensors=True, variant='fp16', device=device, dtype=torch.float16)
+        p = cls.from_pretrained(repo, subfolder=subfolder, use_safetensors=safetensors, variant='fp16', device=device, dtype=torch.float16)
     # a few training-only weights (the VAE's encoder) are not in the file: give them zeros instead of leftover memory
     with torch.no_grad():
         for part in (p.model, p.vae, p.conditioner):

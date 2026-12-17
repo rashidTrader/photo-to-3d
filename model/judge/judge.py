@@ -13,7 +13,7 @@ import numpy as np, trimesh
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rot
 
-PASS_F05 = 0.5   # set from looking at real results; see model/README.md
+PASS_F05 = 0.8   # strict: 80% of the surface within 2.5% of the object's size (same rule as the first baseline)
 
 def points_of(obj, n=20000, seed=0):
     if isinstance(obj, np.ndarray): p = obj.astype(np.float64)

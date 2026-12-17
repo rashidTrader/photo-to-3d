@@ -3,8 +3,10 @@ usage: python run_eval.py <bench dir> <outputs dir> <model name> <result dir>"""
 import json, os, sys, numpy as np, cv2
 sys.path.insert(0, os.path.dirname(__file__)); import judge as J
 bench, outs, name, res = sys.argv[1:5]; os.makedirs(res, exist_ok=True)
+times_file = sys.argv[5] if len(sys.argv) > 5 else f'{outs}/times.json'
 index = json.load(open(f"{bench}/index.json")); times = {}
-if os.path.exists(f"{outs}/times.json"): times = json.load(open(f"{outs}/times.json"))["items"]
+if os.path.exists(times_file):
+    tj = json.load(open(times_file)); times = tj.get(name, tj.get("items", {}))
 rows, tiles = [], []
 def splat(P, R, col):
     """quick picture of points from one side"""
