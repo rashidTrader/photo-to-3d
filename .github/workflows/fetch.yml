@@ -1,0 +1,38 @@
+name: Fetch a finished Kaggle run and judge it
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: "folder under model/kaggle (Kaggle slug is bench-<job>)", default: "round1" }
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      JOB: ${{ github.event.inputs.job }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q "kaggle>=1.8.0" six numpy scipy trimesh opencv-python-headless fast-simplification pillow
+      - name: Status / download
+        run: python kaggle/fetch.py bench-$JOB kout
+      - name: Kaggle log (end)
+        run: python -c "import json,glob;[print(''.join(x['data'] for x in json.load(open(f)))[-5000:]) for f in glob.glob('kout/*.log')]" || true
+      - name: Judge every model
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download bench-v1 -p bench-v1.zip && mkdir -p benchdata && cd benchdata && unzip -qo ../bench-v1.zip && cd ..
+          D=kout; [ -d kout/out ] && D=kout/out; ls $D
+          for m in $(ls -d $D/*/ | xargs -n1 basename); do python model/judge/run_eval.py benchdata $D/$m $m res/$m $D/times.json | tail -14; done
+          python model/select/eval_select.py benchdata $D res/*/results.json | tail -12 || true
+      - name: Publish results
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view results >/dev/null 2>&1 || gh release create results --title "Benchmark results" --notes "One results file and picture sheet per model."
+          for d in res/*/; do m=$(basename $d); cp $d/results.json res/$JOB-$m.json; [ -f $d/sheet.jpg ] && cp $d/sheet.jpg res/$JOB-$m.jpg; done
+          [ -f select_results.json ] && cp select_results.json res/$JOB-select.json
+          gh release upload results res/*.json res/*.jpg --clobber || true
