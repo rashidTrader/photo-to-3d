@@ -1,0 +1,20 @@
+name: Benchmark data (HY3D-Bench)
+on:
+  workflow_dispatch:
+    inputs:
+      step: { description: "explore or prepare", default: "explore" }
+  push:
+    branches: [main]
+    paths: ["model/bench/**", ".github/workflows/bench.yml"]
+permissions:
+  contents: write
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy pillow trimesh scipy
+      - run: python model/bench/explore.py
