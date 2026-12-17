@@ -69,9 +69,16 @@ if __name__ == "__main__":
         ps = [ctx.Process(target=worker, args=(g, cfg, uids[g::n], q)) for g in range(n)]
         [p.start() for p in ps]
         times[cfg[0]] = {}
-        for _ in uids:
-            name, uid, sec, err = q.get(); times[name][uid] = {"sec": sec, "error": err}
+        import queue
+        while len(times[cfg[0]]) < len(uids):
+            try:
+                name, uid, sec, err = q.get(timeout=60)
+            except queue.Empty:
+                if not any(p.is_alive() for p in ps):   # a worker died (crash / out of memory): do not wait forever
+                    print(f"== {cfg[0]}: workers stopped early, {len(times[cfg[0]])} done", flush=True); break
+                continue
+            times[name][uid] = {"sec": sec, "error": err}
             json.dump(times, open(f"{OUT}/times.json", "w"))
-        [p.join() for p in ps]
+        [p.join(timeout=30) for p in ps]
         print(f"== {cfg[0]} done in {(time.time()-t0)/60:.1f} min", flush=True)
     print("all done", round((time.time() - t00) / 60, 1), "min")
