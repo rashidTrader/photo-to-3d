@@ -1,0 +1,39 @@
+name: Evaluate a model on the benchmark (Kaggle GPU + judge)
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: "folder under model/kaggle", default: "hy2mini" }
+  push:
+    branches: [main]
+    paths: ["model/kaggle/**", ".github/workflows/eval.yml"]
+permissions:
+  contents: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      JOB: ${{ github.event.inputs.job || 'hy2mini' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q "kaggle>=1.8.0" six numpy scipy trimesh opencv-python-headless
+      - name: Run on Kaggle (2 x T4) and wait
+        run: python kaggle/submit.py model/kaggle/$JOB bench-$JOB out 330
+      - name: Judge
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download bench-v1 -p bench-v1.zip && mkdir bench && cd bench && unzip -q ../bench-v1.zip && cd ..
+          ls out | head; ls out/out 2>/dev/null | head -3
+          D=out; [ -d out/out ] && D=out/out
+          python model/judge/run_eval.py bench $D $JOB results
+      - name: Publish results
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view results >/dev/null 2>&1 || gh release create results --title "Benchmark results" --notes "One results file and picture sheet per model."
+          cp results/results.json results/$JOB.json; cp results/sheet.jpg results/$JOB.jpg 2>/dev/null || true
+          gh release upload results results/$JOB.json results/$JOB.jpg --clobber || true
+          tail -c 3000 out/*.log 2>/dev/null || true

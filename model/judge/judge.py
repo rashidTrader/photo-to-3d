@@ -50,7 +50,7 @@ def _icp(src, dst, tdst, iters=30):
         R, s, t = dR @ R, ds * s, ds * (dR @ (t - mu_p)) + mu_q
     return s, R, t
 
-def judge(pred, gt, n=20000):
+def judge(pred, gt, n=20000, return_points=False):
     P, G = normalise(points_of(pred, n)), normalise(points_of(gt, n, seed=1))
     rng = np.random.default_rng(0)
     ps, gs = P[rng.choice(len(P), 2000, replace=False)], G[rng.choice(len(G), 2000, replace=False)]
@@ -72,7 +72,7 @@ def judge(pred, gt, n=20000):
     out = dict(chamfer=round(float((da.mean() + db.mean()) / 2), 4), f05=round(float(f(0.05)), 3), f10=round(float(f(0.10)), 3))
     out["pass"] = out["f05"] >= PASS_F05
     out["points"] = 2 if out["pass"] else -1
-    return out
+    return (out, A, G) if return_points else out
 
 if __name__ == "__main__":
     import sys, json
